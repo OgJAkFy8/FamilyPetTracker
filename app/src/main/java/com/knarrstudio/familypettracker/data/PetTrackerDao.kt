@@ -215,6 +215,44 @@ abstract class PetTrackerDao {
     )
     abstract fun observePresenceSince(since: Long): Flow<List<PresenceWithMember>>
 
+    @Query("SELECT * FROM meals WHERE id = :id")
+    abstract suspend fun mealById(id: String): Meal?
+
+    // Everything, for uploading to a shared household
+    @Query("SELECT * FROM pets") abstract suspend fun allPets(): List<Pet>
+    @Query("SELECT * FROM members") abstract suspend fun allMembers(): List<Member>
+    @Query("SELECT * FROM foods") abstract suspend fun allFoods(): List<Food>
+    @Query("SELECT * FROM meals") abstract suspend fun allMeals(): List<Meal>
+    @Query("SELECT * FROM health_events") abstract suspend fun allHealth(): List<HealthEvent>
+    @Query("SELECT * FROM presence_events") abstract suspend fun allPresence(): List<PresenceEvent>
+    @Query("SELECT id FROM meals WHERE petId = :petId") abstract suspend fun mealIdsForPet(petId: String): List<String>
+    @Query("SELECT id FROM health_events WHERE petId = :petId") abstract suspend fun healthIdsForPet(petId: String): List<String>
+    @Query("SELECT id FROM presence_events WHERE petId = :petId") abstract suspend fun presenceIdsForPet(petId: String): List<String>
+
+    // Replacing a whole table with what the shared household holds
+    @Query("DELETE FROM pets") abstract suspend fun clearPets()
+    @Query("DELETE FROM members") abstract suspend fun clearMembers()
+    @Query("DELETE FROM foods") abstract suspend fun clearFoods()
+    @Query("DELETE FROM meals") abstract suspend fun clearMeals()
+    @Query("DELETE FROM health_events") abstract suspend fun clearHealth()
+    @Query("DELETE FROM presence_events") abstract suspend fun clearPresence()
+    @Query("DELETE FROM reminders") abstract suspend fun clearReminders()
+    @Upsert abstract suspend fun upsertPets(rows: List<Pet>)
+    @Upsert abstract suspend fun upsertMembers(rows: List<Member>)
+    @Upsert abstract suspend fun upsertFoods(rows: List<Food>)
+    @Upsert abstract suspend fun upsertMeals(rows: List<Meal>)
+    @Upsert abstract suspend fun upsertHealthEvents(rows: List<HealthEvent>)
+    @Upsert abstract suspend fun upsertPresenceEvents(rows: List<PresenceEvent>)
+    @Upsert abstract suspend fun upsertReminders(rows: List<Reminder>)
+
+    @Transaction open suspend fun replacePets(rows: List<Pet>) { clearPets(); upsertPets(rows) }
+    @Transaction open suspend fun replaceMembers(rows: List<Member>) { clearMembers(); upsertMembers(rows) }
+    @Transaction open suspend fun replaceFoods(rows: List<Food>) { clearFoods(); upsertFoods(rows) }
+    @Transaction open suspend fun replaceMeals(rows: List<Meal>) { clearMeals(); upsertMeals(rows) }
+    @Transaction open suspend fun replaceHealth(rows: List<HealthEvent>) { clearHealth(); upsertHealthEvents(rows) }
+    @Transaction open suspend fun replacePresence(rows: List<PresenceEvent>) { clearPresence(); upsertPresenceEvents(rows) }
+    @Transaction open suspend fun replaceReminders(rows: List<Reminder>) { clearReminders(); upsertReminders(rows) }
+
     // Reminders
     @Query("SELECT * FROM reminders ORDER BY timeMillis")
     abstract fun observeReminders(): Flow<List<Reminder>>

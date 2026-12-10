@@ -1,0 +1,119 @@
+package com.knarrstudio.familypettracker.sync
+
+import com.google.firebase.firestore.DocumentSnapshot
+import com.knarrstudio.familypettracker.data.Food
+import com.knarrstudio.familypettracker.data.HealthEvent
+import com.knarrstudio.familypettracker.data.Meal
+import com.knarrstudio.familypettracker.data.Member
+import com.knarrstudio.familypettracker.data.Pet
+import com.knarrstudio.familypettracker.data.PresenceEvent
+import com.knarrstudio.familypettracker.data.Reminder
+
+/** Converts each record to and from the shape it's stored in on Firebase. */
+object Collections {
+    const val PETS = "pets"
+    const val MEMBERS = "members"
+    const val FOODS = "foods"
+    const val MEALS = "meals"
+    const val HEALTH = "health_events"
+    const val PRESENCE = "presence_events"
+    const val REMINDERS = "reminders"
+}
+
+private fun DocumentSnapshot.long(key: String): Long? = getLong(key)
+private fun DocumentSnapshot.int(key: String): Int? = getLong(key)?.toInt()
+private fun DocumentSnapshot.bool(key: String): Boolean? = getBoolean(key)
+
+fun Pet.toMap(): Map<String, Any?> = mapOf(
+    "name" to name, "species" to species, "photoPath" to photoPath, "notes" to notes,
+    "createdAt" to createdAt, "outdoor" to outdoor,
+)
+
+fun DocumentSnapshot.toPet(): Pet? = Pet(
+    id = id,
+    name = getString("name") ?: return null,
+    species = getString("species") ?: "Other",
+    photoPath = getString("photoPath"),
+    notes = getString("notes") ?: "",
+    createdAt = long("createdAt") ?: 0L,
+    outdoor = bool("outdoor") ?: false,
+)
+
+fun Member.toMap(): Map<String, Any?> = mapOf("name" to name)
+
+fun DocumentSnapshot.toMember(): Member? = Member(id = id, name = getString("name") ?: return null)
+
+fun Food.toMap(): Map<String, Any?> = mapOf("name" to name, "brand" to brand, "barcode" to barcode)
+
+fun DocumentSnapshot.toFood(): Food? = Food(
+    id = id,
+    name = getString("name") ?: return null,
+    brand = getString("brand") ?: "",
+    barcode = getString("barcode"),
+)
+
+fun Meal.toMap(): Map<String, Any?> = mapOf(
+    "petId" to petId, "foodId" to foodId, "quartersEaten" to quartersEaten, "liked" to liked,
+    "photoPath" to photoPath, "memberId" to memberId, "notes" to notes, "timestamp" to timestamp,
+    "foodType" to foodType, "feedingId" to feedingId,
+)
+
+fun DocumentSnapshot.toMeal(): Meal? = Meal(
+    id = id,
+    petId = getString("petId") ?: return null,
+    foodId = getString("foodId"),
+    quartersEaten = int("quartersEaten") ?: -1,
+    liked = bool("liked") ?: false,
+    photoPath = getString("photoPath"),
+    memberId = getString("memberId"),
+    notes = getString("notes") ?: "",
+    timestamp = long("timestamp") ?: 0L,
+    foodType = getString("foodType") ?: "DRY",
+    feedingId = getString("feedingId"),
+)
+
+fun HealthEvent.toMap(): Map<String, Any?> = mapOf(
+    "petId" to petId, "type" to type, "notes" to notes, "photoPath" to photoPath,
+    "memberId" to memberId, "timestamp" to timestamp, "count" to count,
+)
+
+fun DocumentSnapshot.toHealth(): HealthEvent? = HealthEvent(
+    id = id,
+    petId = getString("petId") ?: return null,
+    type = getString("type") ?: "OTHER",
+    notes = getString("notes") ?: "",
+    photoPath = getString("photoPath"),
+    memberId = getString("memberId"),
+    timestamp = long("timestamp") ?: 0L,
+    count = int("count") ?: 1,
+)
+
+fun PresenceEvent.toMap(): Map<String, Any?> = mapOf(
+    "petId" to petId, "arrived" to arrived, "notes" to notes, "memberId" to memberId, "timestamp" to timestamp,
+)
+
+fun DocumentSnapshot.toPresence(): PresenceEvent? = PresenceEvent(
+    id = id,
+    petId = getString("petId") ?: return null,
+    arrived = bool("arrived") ?: true,
+    notes = getString("notes") ?: "",
+    memberId = getString("memberId"),
+    timestamp = long("timestamp") ?: 0L,
+)
+
+fun Reminder.toMap(): Map<String, Any?> = mapOf(
+    "petId" to petId, "title" to title, "kind" to kind, "timeMillis" to timeMillis, "repeat" to repeat,
+    "assignedMemberId" to assignedMemberId, "notes" to notes, "active" to active,
+)
+
+fun DocumentSnapshot.toReminder(): Reminder? = Reminder(
+    id = id,
+    petId = getString("petId"),
+    title = getString("title") ?: return null,
+    kind = getString("kind") ?: "OTHER",
+    timeMillis = long("timeMillis") ?: return null,
+    repeat = getString("repeat") ?: "NONE",
+    assignedMemberId = getString("assignedMemberId"),
+    notes = getString("notes") ?: "",
+    active = bool("active") ?: true,
+)

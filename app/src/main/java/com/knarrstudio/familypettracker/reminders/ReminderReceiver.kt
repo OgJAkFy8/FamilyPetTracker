@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.knarrstudio.familypettracker.MainActivity
+import com.knarrstudio.familypettracker.PetTrackerApp
 import com.knarrstudio.familypettracker.R
 import com.knarrstudio.familypettracker.data.AppDatabase
 import com.knarrstudio.familypettracker.data.ReminderKind
@@ -50,7 +51,10 @@ class ReminderReceiver : BroadcastReceiver() {
                     .setAutoCancel(true)
                     .build()
 
-                val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                // A reminder assigned to someone only rings on that person's phone.
+                val me = (context.applicationContext as? PetTrackerApp)?.prefs?.currentMemberId?.value
+                val forSomeoneElse = reminder.assignedMemberId != null && me != null && me != reminder.assignedMemberId
+                val allowed = !forSomeoneElse && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                 if (allowed) {
                     NotificationManagerCompat.from(context).notify(id.hashCode(), notification)

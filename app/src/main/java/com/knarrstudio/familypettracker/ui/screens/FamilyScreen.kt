@@ -56,7 +56,8 @@ fun FamilyScreen(vm: AppViewModel) {
             item {
                 Text(
                     "Add everyone who feeds or cares for the pets. Choose who is using this phone, " +
-                        "and their name is filled in on every meal and health note.",
+                        "and their name is filled in on every meal and health note. Reminders assigned to " +
+                        "someone only ring on their phone.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -91,13 +92,7 @@ fun FamilyScreen(vm: AppViewModel) {
                     }
                 }
             }
-            item {
-                Text(
-                    "Coming next: share one household between several phones, so everyone sees who already fed the pets.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            item { HouseholdCard(vm.sync) }
         }
     }
 

@@ -17,7 +17,17 @@ class Prefs(context: Context) {
         _currentMemberId.value = id
     }
 
+    private val _householdId = MutableStateFlow(sp.getString(KEY_HOUSEHOLD, null))
+    /** The shared household this phone syncs with, or null when the data stays on this phone only. */
+    val householdId: StateFlow<String?> = _householdId.asStateFlow()
+
+    fun setHousehold(id: String?) {
+        sp.edit().putString(KEY_HOUSEHOLD, id).apply()
+        _householdId.value = id
+    }
+
     private companion object {
         const val KEY_MEMBER = "current_member_id"
+        const val KEY_HOUSEHOLD = "household_id"
     }
 }

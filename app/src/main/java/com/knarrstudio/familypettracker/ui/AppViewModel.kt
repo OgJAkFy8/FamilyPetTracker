@@ -20,12 +20,24 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.knarrstudio.familypettracker.sync.Collections
+import com.knarrstudio.familypettracker.sync.toMap
 import java.io.File
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val context get() = getApplication<Application>()
     val dao = AppDatabase.get(app).dao()
     private val prefs = (app as PetTrackerApp).prefs
+    val sync = (app as PetTrackerApp).sync
+
+    // Each change goes to the shared household when there is one, or straight to this phone otherwise.
+    private suspend fun put(pet: Pet) = if (sync.isSyncing) sync.set(Collections.PETS, pet.id, pet.toMap()) else dao.upsertPet(pet)
+    private suspend fun put(m: Member) = if (sync.isSyncing) sync.set(Collections.MEMBERS, m.id, m.toMap()) else dao.upsertMember(m)
+    private suspend fun put(f: Food) = if (sync.isSyncing) sync.set(Collections.FOODS, f.id, f.toMap()) else dao.upsertFood(f)
+    private suspend fun put(m: Meal) = if (sync.isSyncing) sync.set(Collections.MEALS, m.id, m.toMap()) else dao.upsertMeal(m)
+    private suspend fun put(h: HealthEvent) = if (sync.isSyncing) sync.set(Collections.HEALTH, h.id, h.toMap()) else dao.upsertHealth(h)
+    private suspend fun put(p: PresenceEvent) = if (sync.isSyncing) sync.set(Collections.PRESENCE, p.id, p.toMap()) else dao.upsertPresence(p)
+    private suspend fun put(r: Reminder) = if (sync.isSyncing) sync.set(Collections.REMINDERS, r.id, r.toMap()) else dao.upsertReminder(r)
 
     private fun <T> Flow<List<T>>.state(): StateFlow<List<T>> =
         stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -41,22 +53,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setCurrentMember(id: String?) = prefs.setCurrentMember(id)
 
     // Pets
-    fun savePet(pet: Pet) = viewModelScope.launch { dao.upsertPet(pet) }
+    fun savePet(pet: Pet) = viewModelScope.launch { put(pet) }
 
     fun deletePet(pet: Pet) = viewModelScope.launch {
-        dao.remindersForPet(pet.id).forEach { ReminderScheduler.cancel(context, it.id) }
-        dao.deletePetCascade(pet)
+        val reminders = dao.remindersForPet(pet.id)
+        reminders.forEach { ReminderScheduler.cancel(context, it.id) }
+        if (sync.isSyncing) {
+            dao.mealIdsForPet(pet.id).forEach { sync.delete(Collections.MEALS, it) }
+            dao.healthIdsForPet(pet.id).forEach { sync.delete(Collections.HEALTH, it) }
+            dao.presenceIdsForPet(pet.id).forEach { sync.delete(Collections.PRESENCE, it) }
+            reminders.forEach { sync.delete(Collections.REMINDERS, it.id) }
+            sync.delete(Collections.PETS, pet.id)
+        } else {
+            dao.deletePetCascade(pet)
+        }
     }
 
     // Family
     fun addMember(name: String) = viewModelScope.launch {
         val member = Member(name = name)
-        dao.upsertMember(member)
+        put(member)
         if (currentMemberId.value == null) prefs.setCurrentMember(member.id)
     }
 
     fun deleteMember(member: Member) = viewModelScope.launch {
-        dao.deleteMember(member)
+        if (sync.isSyncing) sync.delete(Collections.MEMBERS, member.id) else dao.deleteMember(member)
         if (currentMemberId.value == member.id) prefs.setCurrentMember(null)
     }
 
@@ -87,11 +108,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         notes: String,
         timestamp: Long,
     ) = viewModelScope.launch {
-        lastMealResults.forEach { (id, r) -> dao.updateMealResult(id, r.first, r.second) }
+        lastMealResults.forEach { (id, r) ->
+            if (sync.isSyncing) {
+                dao.mealById(id)?.let { put(it.copy(quartersEaten = r.first, liked = r.second)) }
+            } else {
+                dao.updateMealResult(id, r.first, r.second)
+            }
+        }
         val feedingId = newId()
         servings.forEach { s ->
             val foodId = resolveFood(s.selectedFoodId, s.foodName, s.brand, s.barcode)
-            dao.upsertMeal(
+            put(
                 Meal(
                     petId = petId,
                     foodId = foodId,
@@ -112,44 +139,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (selectedFoodId != null) {
             val existing = dao.foodById(selectedFoodId)
             if (existing != null && existing.barcode == null && barcode != null) {
-                dao.upsertFood(existing.copy(barcode = barcode))
+                put(existing.copy(barcode = barcode))
             }
             return selectedFoodId
         }
         val match = barcode?.let { dao.foodByBarcode(it) } ?: dao.foodByName(name, brand)
-        return match?.id ?: Food(name = name, brand = brand, barcode = barcode).also { dao.upsertFood(it) }.id
+        return match?.id ?: Food(name = name, brand = brand, barcode = barcode).also { put(it) }.id
     }
 
     fun deleteMeal(meal: Meal) = viewModelScope.launch {
-        dao.deleteMeal(meal)
+        if (sync.isSyncing) sync.delete(Collections.MEALS, meal.id) else dao.deleteMeal(meal)
         meal.photoPath?.let { File(it).delete() }
     }
 
     // Health
-    fun logHealth(event: HealthEvent) = viewModelScope.launch { dao.upsertHealth(event) }
+    fun logHealth(event: HealthEvent) = viewModelScope.launch { put(event) }
 
     fun deleteHealth(event: HealthEvent) = viewModelScope.launch {
-        dao.deleteHealth(event)
+        if (sync.isSyncing) sync.delete(Collections.HEALTH, event.id) else dao.deleteHealth(event)
         event.photoPath?.let { File(it).delete() }
     }
 
     fun logHealthEvents(events: List<HealthEvent>) = viewModelScope.launch {
-        events.forEach { dao.upsertHealth(it) }
+        events.forEach { put(it) }
     }
 
     // Arrivals and departures
-    fun logPresence(event: PresenceEvent) = viewModelScope.launch { dao.upsertPresence(event) }
+    fun logPresence(event: PresenceEvent) = viewModelScope.launch { put(event) }
 
-    fun deletePresence(event: PresenceEvent) = viewModelScope.launch { dao.deletePresence(event) }
+    fun deletePresence(event: PresenceEvent) = viewModelScope.launch {
+        if (sync.isSyncing) sync.delete(Collections.PRESENCE, event.id) else dao.deletePresence(event)
+    }
 
     // Reminders
     fun saveReminder(reminder: Reminder) = viewModelScope.launch {
-        dao.upsertReminder(reminder)
+        put(reminder)
         ReminderScheduler.schedule(context, reminder)
     }
 
     fun deleteReminder(reminder: Reminder) = viewModelScope.launch {
         ReminderScheduler.cancel(context, reminder.id)
-        dao.deleteReminder(reminder)
+        if (sync.isSyncing) sync.delete(Collections.REMINDERS, reminder.id) else dao.deleteReminder(reminder)
     }
 }

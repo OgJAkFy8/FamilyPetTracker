@@ -11,7 +11,7 @@ import org.robolectric.annotation.Config
 
 /** Makes sure updating the app keeps what people already logged. */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = android.app.Application::class)
 class MigrationTest {
     @get:Rule
     val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
