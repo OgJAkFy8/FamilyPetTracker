@@ -1,0 +1,23 @@
+package com.knarrstudio.familypettracker
+
+import android.app.Application
+import com.knarrstudio.familypettracker.data.Prefs
+import com.knarrstudio.familypettracker.reminders.ReminderScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class PetTrackerApp : Application() {
+    lateinit var prefs: Prefs
+        private set
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        prefs = Prefs(this)
+        ReminderScheduler.createChannel(this)
+        appScope.launch { ReminderScheduler.rescheduleAll(this@PetTrackerApp) }
+    }
+}

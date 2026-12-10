@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.FamilyPetTracker" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#FF4E6E58</item>
+    </style>
+</resources>

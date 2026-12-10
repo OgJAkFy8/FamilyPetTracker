@@ -1,0 +1,177 @@
+package com.knarrstudio.familypettracker.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.knarrstudio.familypettracker.ui.screens.CalendarScreen
+import com.knarrstudio.familypettracker.ui.screens.FamilyScreen
+import com.knarrstudio.familypettracker.ui.screens.HomeScreen
+import com.knarrstudio.familypettracker.ui.screens.LogHealthScreen
+import com.knarrstudio.familypettracker.ui.screens.LogMealScreen
+import com.knarrstudio.familypettracker.ui.screens.PetDetailScreen
+import com.knarrstudio.familypettracker.ui.screens.PetEditScreen
+import com.knarrstudio.familypettracker.ui.screens.ReminderEditScreen
+
+object Routes {
+    const val HOME = "home"
+    const val CALENDAR = "calendar"
+    const val FAMILY = "family"
+    const val PET = "pet/{petId}"
+    const val PET_EDIT = "pet_edit?petId={petId}"
+    const val MEAL = "meal/{petId}"
+    const val HEALTH = "health/{petId}"
+    const val REMINDER_EDIT = "reminder_edit?reminderId={reminderId}&epochDay={epochDay}"
+
+    fun pet(id: String) = "pet/$id"
+    fun petEdit(id: String? = null) = if (id == null) "pet_edit" else "pet_edit?petId=$id"
+    fun meal(petId: String) = "meal/$petId"
+    fun health(petId: String) = "health/$petId"
+    fun reminderEdit(id: String? = null, epochDay: Long? = null): String {
+        val params = buildList {
+            id?.let { add("reminderId=$it") }
+            epochDay?.let { add("epochDay=$it") }
+        }
+        return if (params.isEmpty()) "reminder_edit" else "reminder_edit?" + params.joinToString("&")
+    }
+}
+
+private data class Tab(val route: String, val label: String, val icon: ImageVector)
+
+private val tabs = listOf(
+    Tab(Routes.HOME, "Pets", Icons.Filled.Pets),
+    Tab(Routes.CALENDAR, "Calendar", Icons.Filled.CalendarMonth),
+    Tab(Routes.FAMILY, "Family", Icons.Filled.Group),
+)
+
+private fun NavHostController.goToTab(route: String) = navigate(route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+@Composable
+fun PetTrackerNavHost(vm: AppViewModel) {
+    val nav = rememberNavController()
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+
+    Scaffold(
+        bottomBar = {
+            if (tabs.any { it.route == route }) {
+                NavigationBar {
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = route == tab.route,
+                            onClick = { nav.goToTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(padding)) {
+            composable(Routes.HOME) {
+                HomeScreen(
+                    vm = vm,
+                    onAddPet = { nav.navigate(Routes.petEdit()) },
+                    onOpenPet = { nav.navigate(Routes.pet(it)) },
+                    onFeed = { nav.navigate(Routes.meal(it)) },
+                    onHealth = { nav.navigate(Routes.health(it)) },
+                    onChooseMember = { nav.goToTab(Routes.FAMILY) },
+                )
+            }
+            composable(Routes.CALENDAR) {
+                CalendarScreen(
+                    vm = vm,
+                    onAdd = { day -> nav.navigate(Routes.reminderEdit(epochDay = day)) },
+                    onEdit = { id -> nav.navigate(Routes.reminderEdit(id = id)) },
+                )
+            }
+            composable(Routes.FAMILY) { FamilyScreen(vm) }
+            composable(
+                Routes.PET,
+                arguments = listOf(navArgument("petId") { type = NavType.StringType }),
+            ) { entry ->
+                val petId = entry.arguments?.getString("petId").orEmpty()
+                PetDetailScreen(
+                    vm = vm,
+                    petId = petId,
+                    onBack = { nav.popBackStack() },
+                    onEdit = { nav.navigate(Routes.petEdit(petId)) },
+                    onFeed = { nav.navigate(Routes.meal(petId)) },
+                    onHealth = { nav.navigate(Routes.health(petId)) },
+                )
+            }
+            composable(
+                Routes.PET_EDIT,
+                arguments = listOf(navArgument("petId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }),
+            ) { entry ->
+                PetEditScreen(
+                    vm = vm,
+                    petId = entry.arguments?.getString("petId"),
+                    onDone = { nav.popBackStack() },
+                    onDeleted = { nav.popBackStack(Routes.HOME, inclusive = false) },
+                )
+            }
+            composable(
+                Routes.MEAL,
+                arguments = listOf(navArgument("petId") { type = NavType.StringType }),
+            ) { entry ->
+                LogMealScreen(vm, entry.arguments?.getString("petId").orEmpty(), onDone = { nav.popBackStack() })
+            }
+            composable(
+                Routes.HEALTH,
+                arguments = listOf(navArgument("petId") { type = NavType.StringType }),
+            ) { entry ->
+                LogHealthScreen(vm, entry.arguments?.getString("petId").orEmpty(), onDone = { nav.popBackStack() })
+            }
+            composable(
+                Routes.REMINDER_EDIT,
+                arguments = listOf(
+                    navArgument("reminderId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                    navArgument("epochDay") {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    },
+                ),
+            ) { entry ->
+                val day = entry.arguments?.getLong("epochDay") ?: -1L
+                ReminderEditScreen(
+                    vm = vm,
+                    reminderId = entry.arguments?.getString("reminderId"),
+                    epochDay = day.takeIf { it >= 0 },
+                    onDone = { nav.popBackStack() },
+                )
+            }
+        }
+    }
+}
