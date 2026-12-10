@@ -289,13 +289,12 @@ private val TodayColor = Color(0xFF1E88E5)
 private val TomorrowColor = Color(0xFFFB8C00)
 
 /** Red if anything was missed, then blue for today, orange for tomorrow, grey otherwise. */
-@Composable
 private fun statusDotColor(statuses: List<ReminderScheduler.Status>): Color? = when {
     statuses.isEmpty() -> null
     ReminderScheduler.Status.MISSED in statuses -> MissedColor
     ReminderScheduler.Status.TODAY in statuses -> TodayColor
     ReminderScheduler.Status.TOMORROW in statuses -> TomorrowColor
-    else -> MaterialTheme.colorScheme.outline
+    else -> Color(0xFF9E9E9E)
 }
 
 @Composable
