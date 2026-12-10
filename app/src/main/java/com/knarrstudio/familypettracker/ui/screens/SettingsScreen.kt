@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.layout.Column
+import com.knarrstudio.familypettracker.ui.components.Stepper
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,6 +78,17 @@ fun SettingsScreen(
                         }
                         Icon(Icons.Filled.Edit, contentDescription = "Edit ${p.name}")
                     }
+                }
+            }
+            item { SectionHeader("Dashboard", null, null) }
+            item {
+                val hours by vm.fedWindowHours.collectAsStateWithLifecycle()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Color a pet's tile when it ate in the last $hours hour${if (hours == 1) "" else "s"}",
+                        modifier = Modifier.weight(1f),
+                    )
+                    Stepper(hours, { vm.setFedWindowHours(it.coerceAtLeast(1)) }, max = 24)
                 }
             }
             item { SectionHeader("Feeding stations", "Add station", onAddStation) }

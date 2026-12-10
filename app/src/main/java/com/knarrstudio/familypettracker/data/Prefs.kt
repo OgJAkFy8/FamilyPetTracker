@@ -26,7 +26,17 @@ class Prefs(context: Context) {
         _householdId.value = id
     }
 
+    private val _fedWindowHours = MutableStateFlow(sp.getInt(KEY_FED_WINDOW, 3))
+    /** A pet's dashboard tile is highlighted if it ate within this many hours. */
+    val fedWindowHours: StateFlow<Int> = _fedWindowHours.asStateFlow()
+
+    fun setFedWindowHours(hours: Int) {
+        sp.edit().putInt(KEY_FED_WINDOW, hours).apply()
+        _fedWindowHours.value = hours
+    }
+
     private companion object {
+        const val KEY_FED_WINDOW = "fed_window_hours"
         const val KEY_MEMBER = "current_member_id"
         const val KEY_HOUSEHOLD = "household_id"
     }

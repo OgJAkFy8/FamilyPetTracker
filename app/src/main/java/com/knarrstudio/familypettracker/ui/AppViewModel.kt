@@ -63,6 +63,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCurrentMember(id: String?) = prefs.setCurrentMember(id)
 
+    val fedWindowHours: StateFlow<Int> = prefs.fedWindowHours
+    fun setFedWindowHours(hours: Int) = prefs.setFedWindowHours(hours)
+
     // Pets
     fun savePet(pet: Pet) = viewModelScope.launch { put(pet) }
 

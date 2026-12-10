@@ -104,11 +104,8 @@ fun HomeScreen(
     val stationNames = stations.associate { it.id to it.name }
     val activity = buildActivity(meals, health, presence, petNames, visits, stationNames, medsToday).take(12)
 
-    val greeting = when (LocalTime.now().hour) {
-        in 0..11 -> "Good morning"
-        in 12..16 -> "Good afternoon"
-        else -> "Good evening"
-    }
+    val fedWindowHours by vm.fedWindowHours.collectAsStateWithLifecycle()
+    val fedSince = now - fedWindowHours * 3600_000L
 
     Scaffold(
         topBar = {
@@ -139,17 +136,10 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Column {
-                    Text(
-                        greeting + (current?.name?.let { ", $it" } ?: ""),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        today.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    today.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             item { SectionLabel("Pets") }
@@ -160,6 +150,10 @@ fun HomeScreen(
                     lastPresence = lastPresenceByPet[pet.id],
                     healthToday = health.filter { it.event.petId == pet.id },
                     now = now,
+                    // Fed recently: a meal, or seen eating at a feeding station.
+                    recentlyFed = (lastMealByPet[pet.id]?.meal?.timestamp ?: 0L) >= fedSince ||
+                        visits.any { it.visit.petId == pet.id && it.visit.timestamp >= fedSince },
+                    fedWindowHours = fedWindowHours,
                     onOpen = { onOpenPet(pet.id) },
                 )
             }
@@ -236,9 +230,18 @@ private fun PetStatusCard(
     lastPresence: PresenceWithMember?,
     healthToday: List<HealthWithMember>,
     now: Long,
+    recentlyFed: Boolean,
+    fedWindowHours: Int,
     onOpen: () -> Unit,
 ) {
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (recentlyFed) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+    ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             PetAvatar(pet)
             Spacer(Modifier.width(12.dp))
