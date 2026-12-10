@@ -68,8 +68,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 // A reminder assigned to someone only rings on that person's phone.
                 val me = (context.applicationContext as? PetTrackerApp)?.prefs?.currentMemberId?.value
                 val forSomeoneElse = reminder.assignedMemberId != null && me != null && me != reminder.assignedMemberId
-                val allowed = !forSomeoneElse && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                val allowed = !forSomeoneElse && canNotify
                 if (allowed) {
                     NotificationManagerCompat.from(context).notify(id.hashCode(), notification)
                 }
