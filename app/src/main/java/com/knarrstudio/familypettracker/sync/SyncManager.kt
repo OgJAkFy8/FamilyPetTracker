@@ -114,9 +114,17 @@ class SyncManager(private val context: Context, private val prefs: Prefs) {
 
     suspend fun joinHousehold(code: String) {
         val uid = requireNotNull(auth.currentUser?.uid) { "Sign in first" }
-        val invite = firestore.collection("invites").document(code.trim().uppercase()).get().await()
+        val clean = code.trim().uppercase()
+        val invite = firestore.collection("invites").document(clean).get().await()
         val hid = invite.getString("householdId") ?: error("That code wasn't found. Check it and try again.")
-        households().document(hid).update("memberUids", FieldValue.arrayUnion(uid)).await()
+        // The security rules check the code again before letting this account in.
+        households().document(hid).update(
+            mapOf(
+                "memberUids" to FieldValue.arrayUnion(uid),
+                "memberNames.$uid" to (auth.currentUser?.displayName ?: "Phone").take(60),
+                "joinCode" to clean,
+            )
+        ).await()
         connect(hid)
     }
 
