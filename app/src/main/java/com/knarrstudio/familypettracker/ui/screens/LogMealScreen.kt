@@ -43,6 +43,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
+import com.knarrstudio.familypettracker.data.ReminderKind
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,6 +86,10 @@ fun LogMealScreen(vm: AppViewModel, petId: String, onDone: () -> Unit) {
     var notes by rememberSaveable { mutableStateOf("") }
     val dry = rememberSaveable(saver = ServingForm.saver(FoodType.DRY)) { ServingForm(FoodType.DRY) }
     val wet = rememberSaveable(saver = ServingForm.saver(FoodType.WET)) { ServingForm(FoodType.WET) }
+    val meds = remember { mutableStateListOf<MedForm>() }
+    val medNames by vm.medNames.collectAsStateWithLifecycle()
+    val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val knownMeds = (reminders.filter { it.petId == petId && it.kind == ReminderKind.MEDICATION.name }.map { it.title } + medNames).distinct()
 
     // The previous feeding, so you can record how much of it got eaten.
     var lastFeeding by remember { mutableStateOf<List<MealWithDetails>>(emptyList()) }
@@ -111,8 +117,8 @@ fun LogMealScreen(vm: AppViewModel, petId: String, onDone: () -> Unit) {
         }
     }
 
-    val canSave = (dry.enabled || wet.enabled || lastResults.isNotEmpty()) &&
-        (!dry.enabled || dry.isValid) && (!wet.enabled || wet.isValid)
+    val canSave = (dry.enabled || wet.enabled || lastResults.isNotEmpty() || meds.isNotEmpty()) &&
+        (!dry.enabled || dry.isValid) && (!wet.enabled || wet.isValid) && meds.all { it.isValid }
 
     Scaffold(
         topBar = { BackTopBar("Feed ${pet?.name ?: ""}", onBack = onDone) },
@@ -157,6 +163,7 @@ fun LogMealScreen(vm: AppViewModel, petId: String, onDone: () -> Unit) {
             SectionTitle("This meal")
             ServingCard(dry, foods, snackbar, scope)
             ServingCard(wet, foods, snackbar, scope)
+            MedsSection(meds, knownMeds, inFood = true, title = "💊 Meds in this meal", subtitle = "A pill or medicine mixed into the food")
 
             Labeled("Who fed?") { MemberPicker(members, memberId) { memberId = it } }
 
@@ -177,6 +184,7 @@ fun LogMealScreen(vm: AppViewModel, petId: String, onDone: () -> Unit) {
                         memberId = memberId,
                         notes = notes.trim(),
                         timestamp = whenMillis ?: System.currentTimeMillis(),
+                        meds = meds.map { it.toDose(petId, memberId, 0L) },
                     )
                     onDone()
                 },

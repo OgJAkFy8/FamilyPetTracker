@@ -14,6 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,18 +44,60 @@ import com.knarrstudio.familypettracker.ui.components.ConfirmDeleteDialog
 import com.knarrstudio.familypettracker.ui.components.SectionLabel
 
 @Composable
-fun FamilyScreen(vm: AppViewModel) {
+/** Things set up once in a while: pets, feeding stations, family members, and sharing. */
+fun SettingsScreen(
+    vm: AppViewModel,
+    onAddPet: () -> Unit,
+    onEditPet: (String) -> Unit,
+    onAddStation: () -> Unit,
+    onEditStation: (String) -> Unit,
+) {
+    val pets by vm.pets.collectAsStateWithLifecycle()
+    val stations by vm.stations.collectAsStateWithLifecycle()
     val members by vm.members.collectAsStateWithLifecycle()
     val currentId by vm.currentMemberId.collectAsStateWithLifecycle()
     var newName by rememberSaveable { mutableStateOf("") }
     var toDelete by remember { mutableStateOf<Member?>(null) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Family") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item { SectionHeader("Pets", "Add pet", onAddPet) }
+            items(pets, key = { "p-" + it.id }) { p ->
+                Card(onClick = { onEditPet(p.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        com.knarrstudio.familypettracker.ui.components.PetAvatar(p, size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, style = MaterialTheme.typography.titleMedium)
+                            Text(p.species + if (p.outdoor) " · comes and goes" else "", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Icon(Icons.Filled.Edit, contentDescription = "Edit ${p.name}")
+                    }
+                }
+            }
+            item { SectionHeader("Feeding stations", "Add station", onAddStation) }
+            if (stations.isEmpty()) {
+                item {
+                    Text(
+                        "For a bowl several animals share, like an outdoor feeding spot.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(stations, key = { "s-" + it.id }) { st ->
+                Card(onClick = { onEditStation(st.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("🥣  ${st.name}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Icon(Icons.Filled.Edit, contentDescription = "Edit ${st.name}")
+                    }
+                }
+            }
+            item { SectionHeader("Family", null, null) }
             item {
                 Text(
                     "Add everyone who feeds or cares for the pets. Choose who is using this phone, " +
@@ -93,6 +138,13 @@ fun FamilyScreen(vm: AppViewModel) {
                 }
             }
             item { HouseholdCard(vm.sync) }
+            item {
+                Text(
+                    "Later: only the head of household will be able to change these settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 
@@ -102,5 +154,19 @@ fun FamilyScreen(vm: AppViewModel) {
             onConfirm = { vm.deleteMember(m) },
             onDismiss = { toDelete = null },
         )
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, action: String?, onAction: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        if (action != null && onAction != null) {
+            androidx.compose.material3.FilledTonalButton(onClick = onAction) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text(action)
+            }
+        }
     }
 }

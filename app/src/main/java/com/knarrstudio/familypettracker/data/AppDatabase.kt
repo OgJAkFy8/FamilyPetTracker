@@ -11,8 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         Pet::class, Member::class, Food::class, Meal::class, HealthEvent::class, Reminder::class,
         PresenceEvent::class, Station::class, StationFeeding::class, StationVisit::class,
+        MedDose::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -63,13 +64,25 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Version 4: medicine doses. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `med_doses` (`id` TEXT NOT NULL, `petId` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`dose` TEXT NOT NULL, `method` TEXT NOT NULL, `outcome` TEXT NOT NULL, `feedingId` TEXT, " +
+                        "`memberId` TEXT, `notes` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_med_doses_petId` ON `med_doses` (`petId`)")
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "pettracker.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
     }
 }

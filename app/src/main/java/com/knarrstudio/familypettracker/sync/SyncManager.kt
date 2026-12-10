@@ -152,7 +152,8 @@ class SyncManager(private val context: Context, private val prefs: Prefs) {
                 dao.allReminders().map { Collections.REMINDERS to (it.id to it.toMap()) } +
                 dao.allStations().map { Collections.STATIONS to (it.id to it.toMap()) } +
                 dao.allStationFeedings().map { Collections.STATION_FEEDINGS to (it.id to it.toMap()) } +
-                dao.allStationVisits().map { Collections.STATION_VISITS to (it.id to it.toMap()) }
+                dao.allStationVisits().map { Collections.STATION_VISITS to (it.id to it.toMap()) } +
+                dao.allMedDoses().map { Collections.MEDS to (it.id to it.toMap()) }
         // Firebase allows 500 writes per batch.
         rows.chunked(400).forEach { chunk ->
             val batch = firestore.batch()
@@ -174,6 +175,7 @@ class SyncManager(private val context: Context, private val prefs: Prefs) {
         listen(hid, Collections.STATIONS, { it.toStation() }) { dao.replaceStations(it) }
         listen(hid, Collections.STATION_FEEDINGS, { it.toStationFeeding() }) { dao.replaceStationFeedings(it) }
         listen(hid, Collections.STATION_VISITS, { it.toStationVisit() }) { dao.replaceStationVisits(it) }
+        listen(hid, Collections.MEDS, { it.toMedDose() }) { dao.replaceMedDoses(it) }
         listen(hid, Collections.REMINDERS, { it.toReminder() }) { rows ->
             val before = dao.allReminders().map { it.id }.toSet()
             dao.replaceReminders(rows)

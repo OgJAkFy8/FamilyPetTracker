@@ -3,7 +3,7 @@ package com.knarrstudio.familypettracker.ui
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -23,7 +23,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.knarrstudio.familypettracker.ui.screens.CalendarScreen
-import com.knarrstudio.familypettracker.ui.screens.FamilyScreen
+import com.knarrstudio.familypettracker.ui.screens.SettingsScreen
 import com.knarrstudio.familypettracker.ui.screens.HomeScreen
 import com.knarrstudio.familypettracker.ui.screens.LogHealthScreen
 import com.knarrstudio.familypettracker.ui.screens.LogMealScreen
@@ -37,7 +37,7 @@ import com.knarrstudio.familypettracker.ui.screens.StationScreen
 object Routes {
     const val HOME = "home"
     const val CALENDAR = "calendar"
-    const val FAMILY = "family"
+    const val SETTINGS = "settings"
     const val PET = "pet/{petId}"
     const val PET_EDIT = "pet_edit?petId={petId}"
     const val MEAL = "meal/{petId}"
@@ -69,7 +69,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab(Routes.HOME, "Pets", Icons.Filled.Pets),
     Tab(Routes.CALENDAR, "Calendar", Icons.Filled.CalendarMonth),
-    Tab(Routes.FAMILY, "Family", Icons.Filled.Group),
+    Tab(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 )
 
 private fun NavHostController.goToTab(route: String) = navigate(route) {
@@ -104,12 +104,10 @@ fun PetTrackerNavHost(vm: AppViewModel) {
             composable(Routes.HOME) {
                 HomeScreen(
                     vm = vm,
-                    onAddPet = { nav.navigate(Routes.petEdit()) },
                     onOpenPet = { nav.navigate(Routes.pet(it)) },
                     onOpenReminder = { nav.navigate(Routes.reminderEdit(id = it)) },
                     onOpenStation = { nav.navigate(Routes.station(it)) },
-                    onAddStation = { nav.navigate(Routes.stationEdit()) },
-                    onChooseMember = { nav.goToTab(Routes.FAMILY) },
+                    onOpenSettings = { nav.goToTab(Routes.SETTINGS) },
                 )
             }
             composable(Routes.CALENDAR) {
@@ -119,7 +117,15 @@ fun PetTrackerNavHost(vm: AppViewModel) {
                     onEdit = { id -> nav.navigate(Routes.reminderEdit(id = id)) },
                 )
             }
-            composable(Routes.FAMILY) { FamilyScreen(vm) }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    vm = vm,
+                    onAddPet = { nav.navigate(Routes.petEdit()) },
+                    onEditPet = { nav.navigate(Routes.petEdit(it)) },
+                    onAddStation = { nav.navigate(Routes.stationEdit()) },
+                    onEditStation = { nav.navigate(Routes.stationEdit(it)) },
+                )
+            }
             composable(
                 Routes.STATION,
                 arguments = listOf(navArgument("stationId") { type = NavType.StringType }),

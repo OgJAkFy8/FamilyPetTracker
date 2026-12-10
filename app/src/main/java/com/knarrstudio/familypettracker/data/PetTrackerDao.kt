@@ -46,6 +46,7 @@ abstract class PetTrackerDao {
 
     @Transaction
     open suspend fun deletePetCascade(pet: Pet) {
+        deleteMedsForPet(pet.id)
         deleteStationVisitsForPet(pet.id)
         deletePresenceForPet(pet.id)
         deleteMealsForPet(pet.id)
@@ -382,6 +383,42 @@ abstract class PetTrackerDao {
     @Transaction open suspend fun replaceStations(rows: List<Station>) { clearStations(); upsertStations(rows) }
     @Transaction open suspend fun replaceStationFeedings(rows: List<StationFeeding>) { clearStationFeedings(); upsertStationFeedings(rows) }
     @Transaction open suspend fun replaceStationVisits(rows: List<StationVisit>) { clearStationVisits(); upsertStationVisits(rows) }
+
+    // Meds
+    @Upsert abstract suspend fun upsertMedDose(dose: MedDose)
+    @Delete abstract suspend fun deleteMedDose(dose: MedDose)
+    @Query("SELECT * FROM med_doses") abstract suspend fun allMedDoses(): List<MedDose>
+    @Query("SELECT id FROM med_doses WHERE petId = :petId") abstract suspend fun medIdsForPet(petId: String): List<String>
+    @Query("DELETE FROM med_doses WHERE petId = :petId") abstract suspend fun deleteMedsForPet(petId: String)
+    @Query("DELETE FROM med_doses") abstract suspend fun clearMedDoses()
+    @Upsert abstract suspend fun upsertMedDoses(rows: List<MedDose>)
+    @Transaction open suspend fun replaceMedDoses(rows: List<MedDose>) { clearMedDoses(); upsertMedDoses(rows) }
+
+    @Query(
+        """
+        SELECT med_doses.*, members.name AS memberName
+        FROM med_doses
+        LEFT JOIN members ON med_doses.memberId = members.id
+        WHERE med_doses.petId = :petId
+        ORDER BY med_doses.timestamp DESC
+        """
+    )
+    abstract fun observeMedsForPet(petId: String): Flow<List<MedDoseWithMember>>
+
+    @Query(
+        """
+        SELECT med_doses.*, members.name AS memberName
+        FROM med_doses
+        LEFT JOIN members ON med_doses.memberId = members.id
+        WHERE med_doses.timestamp >= :since
+        ORDER BY med_doses.timestamp DESC
+        """
+    )
+    abstract fun observeMedsSince(since: Long): Flow<List<MedDoseWithMember>>
+
+    /** Medicines given before, most recent first, to pick from instead of typing. */
+    @Query("SELECT name FROM med_doses GROUP BY name ORDER BY MAX(timestamp) DESC")
+    abstract fun observeMedNames(): Flow<List<String>>
 
     // Reminders
     @Query("SELECT * FROM reminders ORDER BY timeMillis")

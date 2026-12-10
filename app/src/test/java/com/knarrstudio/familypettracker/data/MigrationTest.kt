@@ -84,12 +84,31 @@ class MigrationTest {
     }
 
     @Test
-    fun migrate1To3_allSteps() {
+    fun migrate3To4_addsMedsAndKeepsData() {
+        helper.createDatabase(DB, 3).apply {
+            execSQL("INSERT INTO stations (id, name, petIds, notes, createdAt) VALUES ('s1', 'Porch bowl', 'p1', '', 0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB, 4, true, AppDatabase.MIGRATION_3_4)
+        db.query("SELECT name FROM stations").use {
+            it.moveToFirst()
+            assertEquals("Porch bowl", it.getString(0))
+        }
+        db.query("SELECT COUNT(*) FROM med_doses").use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+        }
+    }
+
+    @Test
+    fun migrate1To4_allSteps() {
         helper.createDatabase(DB, 1).apply {
             execSQL("INSERT INTO pets (id, name, species, photoPath, notes, createdAt) VALUES ('p1', 'Frankie', 'Cat', NULL, '', 0)")
             close()
         }
-        helper.runMigrationsAndValidate(DB, 3, true, AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+        helper.runMigrationsAndValidate(
+            DB, 4, true, AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4,
+        )
     }
 
     private companion object {

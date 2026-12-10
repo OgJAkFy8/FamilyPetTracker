@@ -59,6 +59,7 @@ import com.knarrstudio.familypettracker.data.HealthType
 import com.knarrstudio.familypettracker.data.HealthWithMember
 import com.knarrstudio.familypettracker.data.MealWithDetails
 import com.knarrstudio.familypettracker.data.Pet
+import com.knarrstudio.familypettracker.data.MedDoseWithMember
 import com.knarrstudio.familypettracker.data.PetStationMeal
 import com.knarrstudio.familypettracker.data.Station
 import com.knarrstudio.familypettracker.data.StationVisit
@@ -104,6 +105,11 @@ private sealed interface TimelineItem {
         override val key get() = "s-" + rows.first().visitId
     }
 
+    data class MedItem(val d: MedDoseWithMember) : TimelineItem {
+        override val timestamp get() = d.dose.timestamp
+        override val key get() = "d-" + d.dose.id
+    }
+
     data class PresenceItem(val p: PresenceWithMember) : TimelineItem {
         override val timestamp get() = p.event.timestamp
         override val key get() = "p-" + p.event.id
@@ -129,6 +135,7 @@ fun PetDetailScreen(
     val reminders by vm.reminders.collectAsStateWithLifecycle()
     val stationMeals by remember(petId) { vm.dao.observePetStationMeals(petId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val stations by vm.stations.collectAsStateWithLifecycle()
+    val meds by remember(petId) { vm.dao.observeMedsForPet(petId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val lastFills by vm.lastStationFills.collectAsStateWithLifecycle()
     var askStation by remember { mutableStateOf<Pair<Station, Long>?>(null) }
     val currentMemberId by vm.currentMemberId.collectAsStateWithLifecycle()
@@ -136,8 +143,9 @@ fun PetDetailScreen(
     var toDelete by remember { mutableStateOf<TimelineItem?>(null) }
     var presenceDialog by remember { mutableStateOf<Boolean?>(null) } // true = arrived
 
-    val timeline = remember(meals, health, presence, stationMeals) {
+    val timeline = remember(meals, health, presence, stationMeals, meds) {
         (meals.map { TimelineItem.MealItem(it) } +
+            meds.map { TimelineItem.MedItem(it) } +
             stationMeals.groupBy { it.visitId }.values.map { TimelineItem.StationItem(it) } +
             health.map { TimelineItem.HealthItem(it) } +
             presence.map { TimelineItem.PresenceItem(it) })
@@ -198,7 +206,7 @@ fun PetDetailScreen(
                         Button(onClick = onHealth, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Filled.MedicalServices, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Health log")
+                            Text("Health & meds")
                         }
                     }
                     if (pet?.outdoor == true) {
@@ -222,7 +230,14 @@ fun PetDetailScreen(
                     }
                 }
             }
-            item { TodayCard(meals.filter { it.meal.timestamp >= startOfToday }, health.filter { it.event.timestamp >= startOfToday }, now) }
+            item {
+                TodayCard(
+                    meals.filter { it.meal.timestamp >= startOfToday },
+                    health.filter { it.event.timestamp >= startOfToday },
+                    meds.filter { it.dose.timestamp >= startOfToday },
+                    now,
+                )
+            }
             if (upcoming.isNotEmpty()) {
                 item { SectionLabel("Coming up") }
                 items(upcoming, key = { "r-" + it.first.id }) { (r, at) ->
@@ -265,6 +280,7 @@ fun PetDetailScreen(
                     is TimelineItem.MealItem -> vm.deleteMeal(item.m.meal)
                     is TimelineItem.HealthItem -> vm.deleteHealth(item.h.event)
                     is TimelineItem.PresenceItem -> vm.deletePresence(item.p.event)
+                    is TimelineItem.MedItem -> vm.deleteMedDose(item.d.dose)
                     is TimelineItem.StationItem -> {
                         val r = item.rows.first()
                         vm.deleteStationVisit(StationVisit(id = r.visitId, stationId = "", feedingId = r.feedingId))
@@ -375,7 +391,7 @@ private fun PresenceDialog(pet: Pet, arrived: Boolean, onSave: (Long, String) ->
 }
 
 @Composable
-private fun TodayCard(meals: List<MealWithDetails>, health: List<HealthWithMember>, now: Long) {
+private fun TodayCard(meals: List<MealWithDetails>, health: List<HealthWithMember>, meds: List<MedDoseWithMember>, now: Long) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionLabel("Today")
@@ -391,6 +407,9 @@ private fun TodayCard(meals: List<MealWithDetails>, health: List<HealthWithMembe
                 if (counts.isEmpty()) "No health notes today"
                 else counts.entries.sortedBy { it.key.ordinal }.joinToString("   ") { "${it.key.emoji} ${it.key.label} ×${it.value}" },
             )
+            meds.sortedBy { it.dose.timestamp }.forEach { d ->
+                Text(medLabel(d) + " · " + formatTime(d.dose.timestamp) + (d.memberName?.let { " by $it" } ?: ""))
+            }
         }
     }
 }
@@ -419,6 +438,13 @@ private fun TimelineRow(item: TimelineItem, onDelete: () -> Unit) {
             photo = item.h.event.photoPath
             notes = item.h.event.notes
             who = item.h.memberName
+        }
+        is TimelineItem.MedItem -> {
+            title = medLabel(item.d)
+            detail = ""
+            photo = null
+            notes = item.d.dose.notes
+            who = item.d.memberName
         }
         is TimelineItem.StationItem -> {
             val r = item.rows.first()

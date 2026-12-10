@@ -4,6 +4,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.knarrstudio.familypettracker.data.Food
 import com.knarrstudio.familypettracker.data.HealthEvent
 import com.knarrstudio.familypettracker.data.Meal
+import com.knarrstudio.familypettracker.data.MedDose
 import com.knarrstudio.familypettracker.data.Member
 import com.knarrstudio.familypettracker.data.Pet
 import com.knarrstudio.familypettracker.data.PresenceEvent
@@ -24,6 +25,7 @@ object Collections {
     const val STATIONS = "stations"
     const val STATION_FEEDINGS = "station_feedings"
     const val STATION_VISITS = "station_visits"
+    const val MEDS = "med_doses"
 }
 
 private fun DocumentSnapshot.long(key: String): Long? = getLong(key)
@@ -190,6 +192,28 @@ fun DocumentSnapshot.toStationVisit(): StationVisit? {
         visitor = getString("visitor") ?: "UNKNOWN",
         petId = getString("petId"),
         liked = bool("liked") ?: false,
+        memberId = getString("memberId"),
+        notes = getString("notes") ?: "",
+        timestamp = long("timestamp") ?: 0L,
+    )
+}
+
+fun MedDose.toMap(): Map<String, Any?> = mapOf(
+    "petId" to petId, "name" to name, "dose" to dose, "method" to method, "outcome" to outcome,
+    "feedingId" to feedingId, "memberId" to memberId, "notes" to notes, "timestamp" to timestamp,
+)
+
+fun DocumentSnapshot.toMedDose(): MedDose? {
+    val petId = getString("petId") ?: return null
+    val name = getString("name") ?: return null
+    return MedDose(
+        id = id,
+        petId = petId,
+        name = name,
+        dose = getString("dose") ?: "",
+        method = getString("method") ?: "OTHER",
+        outcome = getString("outcome") ?: "GIVEN",
+        feedingId = getString("feedingId"),
         memberId = getString("memberId"),
         notes = getString("notes") ?: "",
         timestamp = long("timestamp") ?: 0L,

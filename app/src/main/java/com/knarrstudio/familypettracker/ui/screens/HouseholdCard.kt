@@ -160,11 +160,11 @@ fun HouseholdCard(sync: SyncManager) {
                         Text("Invite code for another phone:")
                         Text(code, style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace)
                         Text(
-                            "On the other phone: install the app, open Family, sign in with Google, and enter this code.",
+                            "On the other phone: install the app, open Settings, sign in with Google, and enter this code.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         OutlinedButton(onClick = {
-                            val text = "Join our pet tracker household: open Family Pet Tracker, go to Family, sign in, and enter code $code"
+                            val text = "Join our pet tracker household: open Family Pet Tracker, go to Settings, sign in, and enter code $code"
                             context.startActivity(
                                 Intent.createChooser(
                                     Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),

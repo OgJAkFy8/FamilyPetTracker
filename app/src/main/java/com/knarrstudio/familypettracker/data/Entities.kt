@@ -261,3 +261,46 @@ data class PetStationMeal(
     /** How many different pets ate from the same fill. */
     val petsSharing: Int,
 )
+
+enum class MedMethod(val label: String, val emoji: String) {
+    IN_FOOD("In food", "🍽️"),
+    PILL("Pill", "💊"),
+    INJECTION("Injection", "💉"),
+    LIQUID("Liquid", "🧪"),
+    TOPICAL("Cream / drops", "🧴"),
+    OTHER("Other", "📝");
+
+    companion object {
+        fun from(name: String): MedMethod = entries.firstOrNull { it.name == name } ?: OTHER
+    }
+}
+
+enum class MedOutcome(val label: String) {
+    GIVEN("Took it"),
+    PARTIAL("Some of it"),
+    REFUSED("Refused / spit out");
+
+    companion object {
+        fun from(name: String): MedOutcome = entries.firstOrNull { it.name == name } ?: GIVEN
+    }
+}
+
+/** One dose of a medicine. Mixed into a meal, it shares that meal's [feedingId]. */
+@Entity(tableName = "med_doses", indices = [Index("petId")])
+data class MedDose(
+    @PrimaryKey val id: String = newId(),
+    val petId: String,
+    val name: String,
+    val dose: String = "",
+    val method: String = MedMethod.PILL.name,
+    val outcome: String = MedOutcome.GIVEN.name,
+    val feedingId: String? = null,
+    val memberId: String? = null,
+    val notes: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+data class MedDoseWithMember(
+    @Embedded val dose: MedDose,
+    val memberName: String?,
+)

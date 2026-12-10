@@ -8,6 +8,7 @@ import com.knarrstudio.familypettracker.data.AppDatabase
 import com.knarrstudio.familypettracker.data.Food
 import com.knarrstudio.familypettracker.data.HealthEvent
 import com.knarrstudio.familypettracker.data.Meal
+import com.knarrstudio.familypettracker.data.MedDose
 import com.knarrstudio.familypettracker.data.Member
 import com.knarrstudio.familypettracker.data.Pet
 import com.knarrstudio.familypettracker.data.PresenceEvent
@@ -43,6 +44,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun put(s: Station) = if (sync.isSyncing) sync.set(Collections.STATIONS, s.id, s.toMap()) else dao.upsertStation(s)
     private suspend fun put(f: StationFeeding) = if (sync.isSyncing) sync.set(Collections.STATION_FEEDINGS, f.id, f.toMap()) else dao.upsertStationFeeding(f)
     private suspend fun put(v: StationVisit) = if (sync.isSyncing) sync.set(Collections.STATION_VISITS, v.id, v.toMap()) else dao.upsertStationVisit(v)
+    private suspend fun put(d: MedDose) = if (sync.isSyncing) sync.set(Collections.MEDS, d.id, d.toMap()) else dao.upsertMedDose(d)
     private suspend fun put(r: Reminder) = if (sync.isSyncing) sync.set(Collections.REMINDERS, r.id, r.toMap()) else dao.upsertReminder(r)
 
     private fun <T> Flow<List<T>>.state(): StateFlow<List<T>> =
@@ -55,6 +57,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val lastMeals = dao.observeLastMeals().state()
     val lastPresence = dao.observeLastPresence().state()
     val stations = dao.observeStations().state()
+    val medNames = dao.observeMedNames().state()
     val lastStationFills = dao.observeLastStationFills().state()
     val currentMemberId: StateFlow<String?> = prefs.currentMemberId
 
@@ -71,6 +74,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             dao.healthIdsForPet(pet.id).forEach { sync.delete(Collections.HEALTH, it) }
             dao.presenceIdsForPet(pet.id).forEach { sync.delete(Collections.PRESENCE, it) }
             dao.stationVisitIdsForPet(pet.id).forEach { sync.delete(Collections.STATION_VISITS, it) }
+            dao.medIdsForPet(pet.id).forEach { sync.delete(Collections.MEDS, it) }
             reminders.forEach { sync.delete(Collections.REMINDERS, it.id) }
             sync.delete(Collections.PETS, pet.id)
         } else {
@@ -116,6 +120,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         memberId: String?,
         notes: String,
         timestamp: Long,
+        meds: List<MedDose> = emptyList(),
     ) = viewModelScope.launch {
         lastMealResults.forEach { (id, r) ->
             if (sync.isSyncing) {
@@ -125,6 +130,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         val feedingId = newId()
+        meds.forEach { put(it.copy(petId = petId, feedingId = feedingId, memberId = memberId, timestamp = timestamp)) }
         servings.forEach { s ->
             val foodId = resolveFood(s.selectedFoodId, s.foodName, s.brand, s.barcode)
             put(
@@ -169,8 +175,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         event.photoPath?.let { File(it).delete() }
     }
 
-    fun logHealthEvents(events: List<HealthEvent>) = viewModelScope.launch {
+    fun logHealthEvents(events: List<HealthEvent>, meds: List<MedDose> = emptyList()) = viewModelScope.launch {
         events.forEach { put(it) }
+        meds.forEach { put(it) }
+    }
+
+    fun deleteMedDose(dose: MedDose) = viewModelScope.launch {
+        if (sync.isSyncing) sync.delete(Collections.MEDS, dose.id) else dao.deleteMedDose(dose)
     }
 
     // Arrivals and departures

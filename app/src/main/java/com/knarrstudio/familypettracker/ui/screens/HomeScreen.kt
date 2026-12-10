@@ -64,12 +64,10 @@ private data class Activity(val time: Long, val petName: String, val text: Strin
 @Composable
 fun HomeScreen(
     vm: AppViewModel,
-    onAddPet: () -> Unit,
     onOpenPet: (String) -> Unit,
     onOpenReminder: (String) -> Unit,
     onOpenStation: (String) -> Unit,
-    onAddStation: () -> Unit,
-    onChooseMember: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val stations by vm.stations.collectAsStateWithLifecycle()
     val lastFills by vm.lastStationFills.collectAsStateWithLifecycle()
@@ -95,6 +93,7 @@ fun HomeScreen(
     val health by remember(today) { vm.dao.observeHealthSince(startOfToday) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val presence by remember(today) { vm.dao.observePresenceSince(startOfToday) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val visits by remember(today) { vm.dao.observeStationVisitsSince(startOfToday) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val medsToday by remember(today) { vm.dao.observeMedsSince(startOfToday) }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val lastMealByPet = lastMeals.associateBy { it.meal.petId }
     val lastPresenceByPet = lastPresence.associateBy { it.event.petId }
@@ -103,7 +102,7 @@ fun HomeScreen(
         .filter { it.active && ReminderScheduler.occursOn(it, today, zone) }
         .sortedBy { java.time.Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalTime() }
     val stationNames = stations.associate { it.id to it.name }
-    val activity = buildActivity(meals, health, presence, petNames, visits, stationNames).take(12)
+    val activity = buildActivity(meals, health, presence, petNames, visits, stationNames, medsToday).take(12)
 
     val greeting = when (LocalTime.now().hour) {
         in 0..11 -> "Good morning"
@@ -116,7 +115,7 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text("Family Pet Tracker") },
                 actions = {
-                    TextButton(onClick = onChooseMember) {
+                    TextButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Person, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text(current?.name ?: "Who are you?")
@@ -124,17 +123,13 @@ fun HomeScreen(
                 },
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAddPet,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add pet") },
-            )
-        },
     ) { padding ->
         if (pets.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
-                EmptyState("🐾", "No pets yet", "Tap \"Add pet\" to add your first cat, dog, or other animal.")
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    EmptyState("🐾", "No pets yet", "Add your cats, dogs, and other animals in Settings.")
+                    TextButton(onClick = onOpenSettings) { Text("Open Settings") }
+                }
             }
             return@Scaffold
         }
@@ -194,21 +189,7 @@ fun HomeScreen(
                 )
             }
 
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { SectionLabel("Feeding stations") }
-                    TextButton(onClick = onAddStation) { Text("Add station") }
-                }
-            }
-            if (stations.isEmpty()) {
-                item {
-                    Text(
-                        "For a bowl several animals share, like an outdoor feeding spot.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            if (stations.isNotEmpty()) item { SectionLabel("Feeding stations") }
             items(stations, key = { "s-" + it.id }) { st ->
                 val fill = lastFills.filter { it.feeding.stationId == st.id }
                 val feedingId = fill.firstOrNull()?.feeding?.feedingId
@@ -237,7 +218,7 @@ fun HomeScreen(
                     )
                 }
             }
-            item { Spacer(Modifier.height(72.dp)) }
+            item { Spacer(Modifier.height(16.dp)) }
         }
     }
 }
@@ -249,8 +230,10 @@ private fun buildActivity(
     petNames: Map<String, String>,
     visits: List<com.knarrstudio.familypettracker.data.StationVisitWithDetails>,
     stationNames: Map<String, String>,
+    meds: List<com.knarrstudio.familypettracker.data.MedDoseWithMember>,
 ): List<Activity> {
     val list = mutableListOf<Activity>()
+    meds.forEach { d -> list += Activity(d.dose.timestamp, petNames[d.dose.petId] ?: "?", medLabel(d), d.memberName) }
     visits.forEach { v ->
         val station = stationNames[v.visit.stationId] ?: "a station"
         val label = visitLabel(v)

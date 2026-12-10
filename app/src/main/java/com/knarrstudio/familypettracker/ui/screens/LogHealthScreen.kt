@@ -21,6 +21,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
+import com.knarrstudio.familypettracker.data.ReminderKind
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,6 +53,10 @@ fun LogHealthScreen(vm: AppViewModel, petId: String, onDone: () -> Unit) {
     var photoPath by rememberSaveable { mutableStateOf<String?>(null) }
     var memberId by rememberSaveable { mutableStateOf(currentId) }
     var whenMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    val meds = remember { mutableStateListOf<MedForm>() }
+    val medNames by vm.medNames.collectAsStateWithLifecycle()
+    val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val knownMeds = (reminders.filter { it.petId == petId && it.kind == ReminderKind.MEDICATION.name }.map { it.title } + medNames).distinct()
 
     fun setCount(i: Int, v: Int) {
         counts = counts.copyOf().also { it[i] = v }
@@ -58,9 +64,10 @@ fun LogHealthScreen(vm: AppViewModel, petId: String, onDone: () -> Unit) {
 
     val total = counts.sum()
     val otherIndex = types.indexOf(HealthType.OTHER)
-    val canSave = total > 0 && (counts[otherIndex] == 0 || notes.isNotBlank())
+    val validMeds = meds.isNotEmpty() && meds.all { it.isValid }
+    val canSave = (total > 0 || validMeds) && meds.all { it.isValid } && (counts[otherIndex] == 0 || notes.isNotBlank())
 
-    Scaffold(topBar = { BackTopBar("Health log · ${pet?.name ?: ""}", onBack = onDone) }) { padding ->
+    Scaffold(topBar = { BackTopBar("Health & meds · ${pet?.name ?: ""}", onBack = onDone) }) { padding ->
         Column(
             Modifier
                 .padding(padding)
@@ -87,6 +94,7 @@ fun LogHealthScreen(vm: AppViewModel, petId: String, onDone: () -> Unit) {
                     }
                 }
             }
+            MedsSection(meds, knownMeds, inFood = false, title = "💊 Medication", subtitle = "Pill, injection, liquid, or cream")
             Labeled("When") { DateTimeField(whenMillis) { whenMillis = it } }
             OutlinedTextField(
                 value = notes,
@@ -114,11 +122,11 @@ fun LogHealthScreen(vm: AppViewModel, petId: String, onDone: () -> Unit) {
                             timestamp = time,
                         )
                     }
-                    vm.logHealthEvents(events)
+                    vm.logHealthEvents(events, meds.map { it.toDose(petId, memberId, time) })
                     onDone()
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (total > 0) "Save $total" else "Save") }
+            ) { Text("Save") }
         }
     }
 }
