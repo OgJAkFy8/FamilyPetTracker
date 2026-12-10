@@ -67,8 +67,12 @@ fun HomeScreen(
     onAddPet: () -> Unit,
     onOpenPet: (String) -> Unit,
     onOpenReminder: (String) -> Unit,
+    onOpenStation: (String) -> Unit,
+    onAddStation: () -> Unit,
     onChooseMember: () -> Unit,
 ) {
+    val stations by vm.stations.collectAsStateWithLifecycle()
+    val lastFills by vm.lastStationFills.collectAsStateWithLifecycle()
     val pets by vm.pets.collectAsStateWithLifecycle()
     val lastMeals by vm.lastMeals.collectAsStateWithLifecycle()
     val lastPresence by vm.lastPresence.collectAsStateWithLifecycle()
@@ -90,6 +94,7 @@ fun HomeScreen(
     val meals by remember(today) { vm.dao.observeMealsSince(startOfToday) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val health by remember(today) { vm.dao.observeHealthSince(startOfToday) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val presence by remember(today) { vm.dao.observePresenceSince(startOfToday) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val visits by remember(today) { vm.dao.observeStationVisitsSince(startOfToday) }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val lastMealByPet = lastMeals.associateBy { it.meal.petId }
     val lastPresenceByPet = lastPresence.associateBy { it.event.petId }
@@ -97,7 +102,8 @@ fun HomeScreen(
     val todaysReminders = reminders
         .filter { it.active && ReminderScheduler.occursOn(it, today, zone) }
         .sortedBy { java.time.Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalTime() }
-    val activity = buildActivity(meals, health, presence, petNames).take(12)
+    val stationNames = stations.associate { it.id to it.name }
+    val activity = buildActivity(meals, health, presence, petNames, visits, stationNames).take(12)
 
     val greeting = when (LocalTime.now().hour) {
         in 0..11 -> "Good morning"
@@ -188,6 +194,36 @@ fun HomeScreen(
                 )
             }
 
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SectionLabel("Feeding stations") }
+                    TextButton(onClick = onAddStation) { Text("Add station") }
+                }
+            }
+            if (stations.isEmpty()) {
+                item {
+                    Text(
+                        "For a bowl several animals share, like an outdoor feeding spot.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(stations, key = { "s-" + it.id }) { st ->
+                val fill = lastFills.filter { it.feeding.stationId == st.id }
+                val feedingId = fill.firstOrNull()?.feeding?.feedingId
+                val eaters = visits.filter { feedingId != null && it.visit.feedingId == feedingId }
+                Card(onClick = { onOpenStation(st.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("🥣 ${st.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stationStatus(fill, now), style = MaterialTheme.typography.bodyMedium)
+                        if (eaters.isNotEmpty()) {
+                            Text("Ate today: " + eaters.joinToString { visitLabel(it) }, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+
             item { SectionLabel("Today's activity") }
             if (activity.isEmpty()) {
                 item { Text("Nothing logged yet today.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -211,8 +247,15 @@ private fun buildActivity(
     health: List<HealthWithMember>,
     presence: List<PresenceWithMember>,
     petNames: Map<String, String>,
+    visits: List<com.knarrstudio.familypettracker.data.StationVisitWithDetails>,
+    stationNames: Map<String, String>,
 ): List<Activity> {
     val list = mutableListOf<Activity>()
+    visits.forEach { v ->
+        val station = stationNames[v.visit.stationId] ?: "a station"
+        val label = visitLabel(v)
+        list += Activity(v.visit.timestamp, station, "$label ate", v.memberName)
+    }
     meals.groupBy { it.meal.petId to it.meal.timestamp }.forEach { (key, servings) ->
         val foods = servings.joinToString(" + ") { it.foodName ?: "food" }
         list += Activity(key.second, petNames[key.first] ?: "?", "fed $foods", servings.first().memberName)

@@ -58,6 +58,40 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate2To3_addsStationsAndKeepsData() {
+        helper.createDatabase(DB, 2).apply {
+            execSQL("INSERT INTO pets (id, name, species, photoPath, notes, createdAt, outdoor) VALUES ('p1', 'Felix', 'Cat', NULL, '', 0, 1)")
+            execSQL(
+                "INSERT INTO presence_events (id, petId, arrived, notes, memberId, timestamp) VALUES ('a1', 'p1', 1, '', NULL, 5)"
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB, 3, true, AppDatabase.MIGRATION_2_3)
+        db.query("SELECT name, outdoor FROM pets").use {
+            it.moveToFirst()
+            assertEquals("Felix", it.getString(0))
+            assertEquals(1, it.getInt(1))
+        }
+        db.query("SELECT COUNT(*) FROM presence_events").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+        }
+        db.query("SELECT COUNT(*) FROM stations").use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+        }
+    }
+
+    @Test
+    fun migrate1To3_allSteps() {
+        helper.createDatabase(DB, 1).apply {
+            execSQL("INSERT INTO pets (id, name, species, photoPath, notes, createdAt) VALUES ('p1', 'Frankie', 'Cat', NULL, '', 0)")
+            close()
+        }
+        helper.runMigrationsAndValidate(DB, 3, true, AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+    }
+
     private companion object {
         const val DB = "migration-test.db"
     }

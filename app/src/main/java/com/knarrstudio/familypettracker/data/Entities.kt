@@ -174,3 +174,90 @@ data class FoodScore(
     /** 0..1: thumbs-ups count a bit more than how much was eaten. */
     val score: Double get() = likedRatio * 0.6 + ((avgQuarters ?: 2.0) / 4.0) * 0.4
 }
+
+/** A bowl shared by several animals, such as an outdoor feeding spot. */
+@Entity(tableName = "stations")
+data class Station(
+    @PrimaryKey val id: String = newId(),
+    val name: String,
+    /** The pets who usually eat here, as comma-separated ids. */
+    val petIds: String = "",
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    val petIdList: List<String> get() = petIds.split(',').filter { it.isNotBlank() }
+}
+
+/**
+ * One food put in a station's bowl. Dry and wet put down together share a [feedingId]
+ * and a timestamp. [quartersEaten] is filled in at the next refill, or [NOT_CHECKED].
+ */
+@Entity(tableName = "station_feedings", indices = [Index("stationId"), Index("feedingId")])
+data class StationFeeding(
+    @PrimaryKey val id: String = newId(),
+    val stationId: String,
+    val feedingId: String,
+    val foodId: String?,
+    val foodType: String = FoodType.DRY.name,
+    val quartersEaten: Int = NOT_CHECKED,
+    val photoPath: String? = null,
+    val memberId: String? = null,
+    val notes: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+enum class Visitor(val label: String, val emoji: String) {
+    PET("Pet", "🐱"),
+    RACCOON("Raccoon", "🦝"),
+    POSSUM("Possum", "🐀"),
+    NEIGHBOR_CAT("Neighbor cat", "🐈"),
+    UNKNOWN("Unknown", "❓");
+
+    companion object {
+        fun from(name: String): Visitor = entries.firstOrNull { it.name == name } ?: UNKNOWN
+    }
+}
+
+/** Someone seen eating at a station: one of the pets ([petId]) or another [visitor]. */
+@Entity(tableName = "station_visits", indices = [Index("stationId"), Index("petId"), Index("feedingId")])
+data class StationVisit(
+    @PrimaryKey val id: String = newId(),
+    val stationId: String,
+    /** The fill they ate from, or null if the bowl hadn't been filled. */
+    val feedingId: String?,
+    val visitor: String = Visitor.PET.name,
+    val petId: String? = null,
+    val liked: Boolean = false,
+    val memberId: String? = null,
+    val notes: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+data class StationFeedingWithDetails(
+    @Embedded val feeding: StationFeeding,
+    val foodName: String?,
+    val foodBrand: String?,
+    val memberName: String?,
+)
+
+data class StationVisitWithDetails(
+    @Embedded val visit: StationVisit,
+    val petName: String?,
+    val memberName: String?,
+)
+
+/** A pet's visit with one food it could have eaten, for its history and favorite foods. */
+data class PetStationMeal(
+    val visitId: String,
+    val stationName: String,
+    val timestamp: Long,
+    val liked: Boolean,
+    val feedingId: String?,
+    val foodId: String?,
+    val foodName: String?,
+    val foodBrand: String?,
+    val barcode: String?,
+    val quartersEaten: Int?,
+    /** How many different pets ate from the same fill. */
+    val petsSharing: Int,
+)

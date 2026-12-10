@@ -38,8 +38,15 @@ abstract class PetTrackerDao {
     @Query("DELETE FROM presence_events WHERE petId = :petId")
     abstract suspend fun deletePresenceForPet(petId: String)
 
+    @Query("DELETE FROM station_visits WHERE petId = :petId")
+    abstract suspend fun deleteStationVisitsForPet(petId: String)
+
+    @Query("SELECT id FROM station_visits WHERE petId = :petId")
+    abstract suspend fun stationVisitIdsForPet(petId: String): List<String>
+
     @Transaction
     open suspend fun deletePetCascade(pet: Pet) {
+        deleteStationVisitsForPet(pet.id)
         deletePresenceForPet(pet.id)
         deleteMealsForPet(pet.id)
         deleteHealthForPet(pet.id)
@@ -252,6 +259,129 @@ abstract class PetTrackerDao {
     @Transaction open suspend fun replaceHealth(rows: List<HealthEvent>) { clearHealth(); upsertHealthEvents(rows) }
     @Transaction open suspend fun replacePresence(rows: List<PresenceEvent>) { clearPresence(); upsertPresenceEvents(rows) }
     @Transaction open suspend fun replaceReminders(rows: List<Reminder>) { clearReminders(); upsertReminders(rows) }
+
+    // Feeding stations
+    @Query("SELECT * FROM stations ORDER BY name COLLATE NOCASE")
+    abstract fun observeStations(): Flow<List<Station>>
+
+    @Query("SELECT * FROM stations WHERE id = :id")
+    abstract fun observeStation(id: String): Flow<Station?>
+
+    @Query("SELECT * FROM stations WHERE id = :id")
+    abstract suspend fun stationById(id: String): Station?
+
+    @Query("SELECT * FROM stations") abstract suspend fun allStations(): List<Station>
+    @Query("SELECT * FROM station_feedings") abstract suspend fun allStationFeedings(): List<StationFeeding>
+    @Query("SELECT * FROM station_visits") abstract suspend fun allStationVisits(): List<StationVisit>
+    @Query("SELECT * FROM station_feedings WHERE id = :id") abstract suspend fun stationFeedingById(id: String): StationFeeding?
+    @Query("SELECT id FROM station_feedings WHERE stationId = :stationId") abstract suspend fun feedingIdsForStation(stationId: String): List<String>
+    @Query("SELECT id FROM station_visits WHERE stationId = :stationId") abstract suspend fun visitIdsForStation(stationId: String): List<String>
+
+    @Upsert abstract suspend fun upsertStation(station: Station)
+    @Upsert abstract suspend fun upsertStationFeeding(feeding: StationFeeding)
+    @Upsert abstract suspend fun upsertStationVisit(visit: StationVisit)
+    @Delete abstract suspend fun deleteStationVisit(visit: StationVisit)
+    @Delete abstract suspend fun deleteStationFeeding(feeding: StationFeeding)
+
+    @Query("DELETE FROM station_feedings WHERE stationId = :stationId") abstract suspend fun deleteFeedingsForStation(stationId: String)
+    @Query("DELETE FROM station_visits WHERE stationId = :stationId") abstract suspend fun deleteVisitsForStation(stationId: String)
+    @Query("DELETE FROM stations WHERE id = :stationId") abstract suspend fun deleteStationRow(stationId: String)
+
+    @Transaction
+    open suspend fun deleteStationCascade(stationId: String) {
+        deleteVisitsForStation(stationId)
+        deleteFeedingsForStation(stationId)
+        deleteStationRow(stationId)
+    }
+
+    @Query(
+        """
+        SELECT station_feedings.*, foods.name AS foodName, foods.brand AS foodBrand, members.name AS memberName
+        FROM station_feedings
+        LEFT JOIN foods ON station_feedings.foodId = foods.id
+        LEFT JOIN members ON station_feedings.memberId = members.id
+        WHERE station_feedings.stationId = :stationId
+        ORDER BY station_feedings.timestamp DESC
+        """
+    )
+    abstract fun observeStationFeedings(stationId: String): Flow<List<StationFeedingWithDetails>>
+
+    /** Every serving of the station's latest fill at or before [before]. */
+    @Query(
+        """
+        SELECT station_feedings.*, foods.name AS foodName, foods.brand AS foodBrand, members.name AS memberName
+        FROM station_feedings
+        LEFT JOIN foods ON station_feedings.foodId = foods.id
+        LEFT JOIN members ON station_feedings.memberId = members.id
+        WHERE station_feedings.stationId = :stationId
+          AND station_feedings.timestamp = (SELECT MAX(s2.timestamp) FROM station_feedings s2 WHERE s2.stationId = :stationId AND s2.timestamp <= :before)
+        """
+    )
+    abstract suspend fun lastStationFill(stationId: String, before: Long): List<StationFeedingWithDetails>
+
+    /** The latest fill of every station, for the dashboard. */
+    @Query(
+        """
+        SELECT station_feedings.*, foods.name AS foodName, foods.brand AS foodBrand, members.name AS memberName
+        FROM station_feedings
+        LEFT JOIN foods ON station_feedings.foodId = foods.id
+        LEFT JOIN members ON station_feedings.memberId = members.id
+        WHERE station_feedings.timestamp = (SELECT MAX(s2.timestamp) FROM station_feedings s2 WHERE s2.stationId = station_feedings.stationId)
+        """
+    )
+    abstract fun observeLastStationFills(): Flow<List<StationFeedingWithDetails>>
+
+    @Query(
+        """
+        SELECT station_visits.*, pets.name AS petName, members.name AS memberName
+        FROM station_visits
+        LEFT JOIN pets ON station_visits.petId = pets.id
+        LEFT JOIN members ON station_visits.memberId = members.id
+        WHERE station_visits.stationId = :stationId
+        ORDER BY station_visits.timestamp DESC
+        """
+    )
+    abstract fun observeStationVisits(stationId: String): Flow<List<StationVisitWithDetails>>
+
+    @Query(
+        """
+        SELECT station_visits.*, pets.name AS petName, members.name AS memberName
+        FROM station_visits
+        LEFT JOIN pets ON station_visits.petId = pets.id
+        LEFT JOIN members ON station_visits.memberId = members.id
+        WHERE station_visits.timestamp >= :since
+        ORDER BY station_visits.timestamp DESC
+        """
+    )
+    abstract fun observeStationVisitsSince(since: Long): Flow<List<StationVisitWithDetails>>
+
+    /** One row per food a pet could have eaten at a station visit. */
+    @Query(
+        """
+        SELECT v.id AS visitId, s.name AS stationName, v.timestamp AS timestamp, v.liked AS liked,
+               v.feedingId AS feedingId, f.foodId AS foodId, foods.name AS foodName, foods.brand AS foodBrand,
+               foods.barcode AS barcode, f.quartersEaten AS quartersEaten,
+               (SELECT COUNT(DISTINCT v2.petId) FROM station_visits v2
+                 WHERE v2.feedingId = v.feedingId AND v2.petId IS NOT NULL) AS petsSharing
+        FROM station_visits v
+        JOIN stations s ON s.id = v.stationId
+        LEFT JOIN station_feedings f ON f.feedingId = v.feedingId
+        LEFT JOIN foods ON foods.id = f.foodId
+        WHERE v.petId = :petId
+        ORDER BY v.timestamp DESC
+        """
+    )
+    abstract fun observePetStationMeals(petId: String): Flow<List<PetStationMeal>>
+
+    @Query("DELETE FROM stations") abstract suspend fun clearStations()
+    @Query("DELETE FROM station_feedings") abstract suspend fun clearStationFeedings()
+    @Query("DELETE FROM station_visits") abstract suspend fun clearStationVisits()
+    @Upsert abstract suspend fun upsertStations(rows: List<Station>)
+    @Upsert abstract suspend fun upsertStationFeedings(rows: List<StationFeeding>)
+    @Upsert abstract suspend fun upsertStationVisits(rows: List<StationVisit>)
+    @Transaction open suspend fun replaceStations(rows: List<Station>) { clearStations(); upsertStations(rows) }
+    @Transaction open suspend fun replaceStationFeedings(rows: List<StationFeeding>) { clearStationFeedings(); upsertStationFeedings(rows) }
+    @Transaction open suspend fun replaceStationVisits(rows: List<StationVisit>) { clearStationVisits(); upsertStationVisits(rows) }
 
     // Reminders
     @Query("SELECT * FROM reminders ORDER BY timeMillis")

@@ -8,6 +8,9 @@ import com.knarrstudio.familypettracker.data.Member
 import com.knarrstudio.familypettracker.data.Pet
 import com.knarrstudio.familypettracker.data.PresenceEvent
 import com.knarrstudio.familypettracker.data.Reminder
+import com.knarrstudio.familypettracker.data.Station
+import com.knarrstudio.familypettracker.data.StationFeeding
+import com.knarrstudio.familypettracker.data.StationVisit
 
 /** Converts each record to and from the shape it's stored in on Firebase. */
 object Collections {
@@ -18,6 +21,9 @@ object Collections {
     const val HEALTH = "health_events"
     const val PRESENCE = "presence_events"
     const val REMINDERS = "reminders"
+    const val STATIONS = "stations"
+    const val STATION_FEEDINGS = "station_feedings"
+    const val STATION_VISITS = "station_visits"
 }
 
 private fun DocumentSnapshot.long(key: String): Long? = getLong(key)
@@ -130,5 +136,62 @@ fun DocumentSnapshot.toReminder(): Reminder? {
     assignedMemberId = getString("assignedMemberId"),
     notes = getString("notes") ?: "",
     active = bool("active") ?: true,
+    )
+}
+
+fun Station.toMap(): Map<String, Any?> = mapOf(
+    "name" to name, "petIds" to petIds, "notes" to notes, "createdAt" to createdAt,
+)
+
+fun DocumentSnapshot.toStation(): Station? {
+    val name = getString("name") ?: return null
+    return Station(
+        id = id,
+        name = name,
+        petIds = getString("petIds") ?: "",
+        notes = getString("notes") ?: "",
+        createdAt = long("createdAt") ?: 0L,
+    )
+}
+
+fun StationFeeding.toMap(): Map<String, Any?> = mapOf(
+    "stationId" to stationId, "feedingId" to feedingId, "foodId" to foodId, "foodType" to foodType,
+    "quartersEaten" to quartersEaten, "photoPath" to photoPath, "memberId" to memberId, "notes" to notes,
+    "timestamp" to timestamp,
+)
+
+fun DocumentSnapshot.toStationFeeding(): StationFeeding? {
+    val stationId = getString("stationId") ?: return null
+    return StationFeeding(
+        id = id,
+        stationId = stationId,
+        feedingId = getString("feedingId") ?: id,
+        foodId = getString("foodId"),
+        foodType = getString("foodType") ?: "DRY",
+        quartersEaten = int("quartersEaten") ?: -1,
+        photoPath = getString("photoPath"),
+        memberId = getString("memberId"),
+        notes = getString("notes") ?: "",
+        timestamp = long("timestamp") ?: 0L,
+    )
+}
+
+fun StationVisit.toMap(): Map<String, Any?> = mapOf(
+    "stationId" to stationId, "feedingId" to feedingId, "visitor" to visitor, "petId" to petId,
+    "liked" to liked, "memberId" to memberId, "notes" to notes, "timestamp" to timestamp,
+)
+
+fun DocumentSnapshot.toStationVisit(): StationVisit? {
+    val stationId = getString("stationId") ?: return null
+    return StationVisit(
+        id = id,
+        stationId = stationId,
+        feedingId = getString("feedingId"),
+        visitor = getString("visitor") ?: "UNKNOWN",
+        petId = getString("petId"),
+        liked = bool("liked") ?: false,
+        memberId = getString("memberId"),
+        notes = getString("notes") ?: "",
+        timestamp = long("timestamp") ?: 0L,
     )
 }

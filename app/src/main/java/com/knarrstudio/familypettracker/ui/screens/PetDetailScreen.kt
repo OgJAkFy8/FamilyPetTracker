@@ -59,6 +59,10 @@ import com.knarrstudio.familypettracker.data.HealthType
 import com.knarrstudio.familypettracker.data.HealthWithMember
 import com.knarrstudio.familypettracker.data.MealWithDetails
 import com.knarrstudio.familypettracker.data.Pet
+import com.knarrstudio.familypettracker.data.PetStationMeal
+import com.knarrstudio.familypettracker.data.Station
+import com.knarrstudio.familypettracker.data.StationVisit
+import com.knarrstudio.familypettracker.data.NOT_CHECKED
 import com.knarrstudio.familypettracker.data.PresenceEvent
 import com.knarrstudio.familypettracker.data.PresenceWithMember
 import com.knarrstudio.familypettracker.data.ReminderKind
@@ -94,6 +98,12 @@ private sealed interface TimelineItem {
         override val key get() = "h-" + h.event.id
     }
 
+    /** Eating at a feeding station: one visit, with the foods that were in the bowl. */
+    data class StationItem(val rows: List<PetStationMeal>) : TimelineItem {
+        override val timestamp get() = rows.first().timestamp
+        override val key get() = "s-" + rows.first().visitId
+    }
+
     data class PresenceItem(val p: PresenceWithMember) : TimelineItem {
         override val timestamp get() = p.event.timestamp
         override val key get() = "p-" + p.event.id
@@ -117,13 +127,18 @@ fun PetDetailScreen(
     val scores by remember(petId) { vm.dao.observeFoodScores(petId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val presence by remember(petId) { vm.dao.observePresenceForPet(petId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val stationMeals by remember(petId) { vm.dao.observePetStationMeals(petId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val stations by vm.stations.collectAsStateWithLifecycle()
+    val lastFills by vm.lastStationFills.collectAsStateWithLifecycle()
+    var askStation by remember { mutableStateOf<Pair<Station, Long>?>(null) }
     val currentMemberId by vm.currentMemberId.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var toDelete by remember { mutableStateOf<TimelineItem?>(null) }
     var presenceDialog by remember { mutableStateOf<Boolean?>(null) } // true = arrived
 
-    val timeline = remember(meals, health, presence) {
+    val timeline = remember(meals, health, presence, stationMeals) {
         (meals.map { TimelineItem.MealItem(it) } +
+            stationMeals.groupBy { it.visitId }.values.map { TimelineItem.StationItem(it) } +
             health.map { TimelineItem.HealthItem(it) } +
             presence.map { TimelineItem.PresenceItem(it) })
             .sortedByDescending { it.timestamp }
@@ -237,7 +252,7 @@ fun PetDetailScreen(
                     TimelineRow(item, onDelete = { toDelete = item })
                 }
             } else {
-                favorites(scores)
+                favorites(combineScores(scores, stationMeals))
             }
         }
     }
@@ -250,6 +265,10 @@ fun PetDetailScreen(
                     is TimelineItem.MealItem -> vm.deleteMeal(item.m.meal)
                     is TimelineItem.HealthItem -> vm.deleteHealth(item.h.event)
                     is TimelineItem.PresenceItem -> vm.deletePresence(item.p.event)
+                    is TimelineItem.StationItem -> {
+                        val r = item.rows.first()
+                        vm.deleteStationVisit(StationVisit(id = r.visitId, stationId = "", feedingId = r.feedingId))
+                    }
                 }
             },
             onDismiss = { toDelete = null },
@@ -264,9 +283,71 @@ fun PetDetailScreen(
             arrived = arrived,
             onSave = { time, notes ->
                 vm.logPresence(PresenceEvent(petId = p.id, arrived = arrived, notes = notes, memberId = currentMemberId, timestamp = time))
+                if (arrived) {
+                    // If a station this pet uses has food down, ask whether they ate there.
+                    val open = stations.firstOrNull { st ->
+                        p.id in st.petIdList && lastFills.any { it.feeding.stationId == st.id && it.feeding.quartersEaten == NOT_CHECKED }
+                    }
+                    if (open != null) askStation = open to time
+                }
             },
             onDismiss = { presenceDialog = null },
         )
+    }
+
+    val ask = askStation
+    if (p != null && ask != null) {
+        AteAtStationDialog(
+            pet = p,
+            station = ask.first,
+            onAnswer = { _, liked ->
+                vm.logStationVisits(
+                    ask.first.id,
+                    listOf(StationVisit(stationId = ask.first.id, feedingId = null, petId = p.id, liked = liked, memberId = currentMemberId, timestamp = ask.second)),
+                )
+            },
+            onDismiss = { askStation = null },
+        )
+    }
+}
+
+@Composable
+private fun AteAtStationDialog(pet: Pet, station: Station, onAnswer: (ate: Boolean, liked: Boolean) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Did ${pet.name} eat at ${station.name}?") },
+        text = { Text("The bowl has food down. Record it now, or later from the station.") },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = { onAnswer(true, true); onDismiss() }) { Text("Yes, and liked it 👍") }
+                TextButton(onClick = { onAnswer(true, false); onDismiss() }) { Text("Yes") }
+                TextButton(onClick = onDismiss) { Text("No / not sure") }
+            }
+        },
+    )
+}
+
+/** Adds what a pet ate at stations to its favorite foods. A shared fill counts toward likes but not the amount. */
+private fun combineScores(scores: List<FoodScore>, stationMeals: List<PetStationMeal>): List<FoodScore> {
+    data class Acc(var name: String, var brand: String, var barcode: String?, var served: Int, var liked: Int, var qSum: Double, var qCount: Int)
+    val acc = linkedMapOf<String, Acc>()
+    scores.forEach { s ->
+        val checked = s.avgQuarters != null
+        // Approximate the checked count by the served count for meals logged directly.
+        acc[s.foodId] = Acc(s.name, s.brand, s.barcode, s.timesServed, s.timesLiked, (s.avgQuarters ?: 0.0) * s.timesServed, if (checked) s.timesServed else 0)
+    }
+    stationMeals.filter { it.foodId != null && it.foodName != null }.forEach { m ->
+        val a = acc.getOrPut(m.foodId!!) { Acc(m.foodName!!, m.foodBrand.orEmpty(), m.barcode, 0, 0, 0.0, 0) }
+        a.served += 1
+        if (m.liked) a.liked += 1
+        val q = m.quartersEaten
+        if (m.petsSharing <= 1 && q != null && q >= 0) {
+            a.qSum += q
+            a.qCount += 1
+        }
+    }
+    return acc.map { (id, a) ->
+        FoodScore(id, a.name, a.brand, a.barcode, a.served, a.liked, if (a.qCount == 0) null else a.qSum / a.qCount)
     }
 }
 
@@ -338,6 +419,18 @@ private fun TimelineRow(item: TimelineItem, onDelete: () -> Unit) {
             photo = item.h.event.photoPath
             notes = item.h.event.notes
             who = item.h.memberName
+        }
+        is TimelineItem.StationItem -> {
+            val r = item.rows.first()
+            val foods = item.rows.mapNotNull { it.foodName }.distinct().joinToString(" + ")
+            title = "🥣 Ate at ${r.stationName}" + (if (r.liked) "  👍" else "")
+            detail = listOfNotNull(
+                foods.ifBlank { null },
+                if (r.petsSharing > 1) "shared with ${r.petsSharing - 1} other${if (r.petsSharing > 2) "s" else ""}" else null,
+            ).joinToString(" · ")
+            photo = null
+            notes = ""
+            who = null
         }
         is TimelineItem.PresenceItem -> {
             title = if (item.p.event.arrived) "🏠 Arrived" else "🌳 Left"

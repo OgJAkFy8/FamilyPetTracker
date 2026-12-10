@@ -14,6 +14,9 @@ import com.knarrstudio.familypettracker.data.PresenceEvent
 import com.knarrstudio.familypettracker.data.FoodType
 import com.knarrstudio.familypettracker.data.newId
 import com.knarrstudio.familypettracker.data.Reminder
+import com.knarrstudio.familypettracker.data.Station
+import com.knarrstudio.familypettracker.data.StationFeeding
+import com.knarrstudio.familypettracker.data.StationVisit
 import com.knarrstudio.familypettracker.reminders.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +40,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun put(m: Meal) = if (sync.isSyncing) sync.set(Collections.MEALS, m.id, m.toMap()) else dao.upsertMeal(m)
     private suspend fun put(h: HealthEvent) = if (sync.isSyncing) sync.set(Collections.HEALTH, h.id, h.toMap()) else dao.upsertHealth(h)
     private suspend fun put(p: PresenceEvent) = if (sync.isSyncing) sync.set(Collections.PRESENCE, p.id, p.toMap()) else dao.upsertPresence(p)
+    private suspend fun put(s: Station) = if (sync.isSyncing) sync.set(Collections.STATIONS, s.id, s.toMap()) else dao.upsertStation(s)
+    private suspend fun put(f: StationFeeding) = if (sync.isSyncing) sync.set(Collections.STATION_FEEDINGS, f.id, f.toMap()) else dao.upsertStationFeeding(f)
+    private suspend fun put(v: StationVisit) = if (sync.isSyncing) sync.set(Collections.STATION_VISITS, v.id, v.toMap()) else dao.upsertStationVisit(v)
     private suspend fun put(r: Reminder) = if (sync.isSyncing) sync.set(Collections.REMINDERS, r.id, r.toMap()) else dao.upsertReminder(r)
 
     private fun <T> Flow<List<T>>.state(): StateFlow<List<T>> =
@@ -48,6 +54,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val reminders = dao.observeReminders().state()
     val lastMeals = dao.observeLastMeals().state()
     val lastPresence = dao.observeLastPresence().state()
+    val stations = dao.observeStations().state()
+    val lastStationFills = dao.observeLastStationFills().state()
     val currentMemberId: StateFlow<String?> = prefs.currentMemberId
 
     fun setCurrentMember(id: String?) = prefs.setCurrentMember(id)
@@ -62,6 +70,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             dao.mealIdsForPet(pet.id).forEach { sync.delete(Collections.MEALS, it) }
             dao.healthIdsForPet(pet.id).forEach { sync.delete(Collections.HEALTH, it) }
             dao.presenceIdsForPet(pet.id).forEach { sync.delete(Collections.PRESENCE, it) }
+            dao.stationVisitIdsForPet(pet.id).forEach { sync.delete(Collections.STATION_VISITS, it) }
             reminders.forEach { sync.delete(Collections.REMINDERS, it.id) }
             sync.delete(Collections.PETS, pet.id)
         } else {
@@ -169,6 +178,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deletePresence(event: PresenceEvent) = viewModelScope.launch {
         if (sync.isSyncing) sync.delete(Collections.PRESENCE, event.id) else dao.deletePresence(event)
+    }
+
+    // Feeding stations
+    fun saveStation(station: Station) = viewModelScope.launch { put(station) }
+
+    fun deleteStation(station: Station) = viewModelScope.launch {
+        if (sync.isSyncing) {
+            dao.visitIdsForStation(station.id).forEach { sync.delete(Collections.STATION_VISITS, it) }
+            dao.feedingIdsForStation(station.id).forEach { sync.delete(Collections.STATION_FEEDINGS, it) }
+            sync.delete(Collections.STATIONS, station.id)
+        } else {
+            dao.deleteStationCascade(station.id)
+        }
+    }
+
+    /** Records how much of the last fill is gone, and what was put in the bowl now. */
+    fun fillStation(
+        stationId: String,
+        lastFillResults: Map<String, Int>,
+        servings: List<Serving>,
+        memberId: String?,
+        notes: String,
+        timestamp: Long,
+    ) = viewModelScope.launch {
+        lastFillResults.forEach { (id, quarters) ->
+            dao.stationFeedingById(id)?.let { put(it.copy(quartersEaten = quarters)) }
+        }
+        val feedingId = newId()
+        servings.forEach { s ->
+            put(
+                StationFeeding(
+                    stationId = stationId,
+                    feedingId = feedingId,
+                    foodId = resolveFood(s.selectedFoodId, s.foodName, s.brand, s.barcode),
+                    foodType = s.type.name,
+                    quartersEaten = s.quarters,
+                    photoPath = s.photoPath,
+                    memberId = memberId,
+                    notes = notes,
+                    timestamp = timestamp,
+                )
+            )
+        }
+    }
+
+    /** Records who ate at a station, linked to the fill that was in the bowl at that time. */
+    fun logStationVisits(stationId: String, visits: List<StationVisit>) = viewModelScope.launch {
+        visits.forEach { v ->
+            val fill = dao.lastStationFill(stationId, v.timestamp).firstOrNull()?.feeding?.feedingId
+            put(v.copy(stationId = stationId, feedingId = fill))
+        }
+    }
+
+    fun deleteStationVisit(visit: StationVisit) = viewModelScope.launch {
+        if (sync.isSyncing) sync.delete(Collections.STATION_VISITS, visit.id) else dao.deleteStationVisit(visit)
+    }
+
+    fun deleteStationFeeding(feeding: StationFeeding) = viewModelScope.launch {
+        if (sync.isSyncing) sync.delete(Collections.STATION_FEEDINGS, feeding.id) else dao.deleteStationFeeding(feeding)
+        feeding.photoPath?.let { File(it).delete() }
     }
 
     // Reminders

@@ -30,6 +30,9 @@ import com.knarrstudio.familypettracker.ui.screens.LogMealScreen
 import com.knarrstudio.familypettracker.ui.screens.PetDetailScreen
 import com.knarrstudio.familypettracker.ui.screens.PetEditScreen
 import com.knarrstudio.familypettracker.ui.screens.ReminderEditScreen
+import com.knarrstudio.familypettracker.ui.screens.StationEditScreen
+import com.knarrstudio.familypettracker.ui.screens.StationFillScreen
+import com.knarrstudio.familypettracker.ui.screens.StationScreen
 
 object Routes {
     const val HOME = "home"
@@ -39,9 +42,15 @@ object Routes {
     const val PET_EDIT = "pet_edit?petId={petId}"
     const val MEAL = "meal/{petId}"
     const val HEALTH = "health/{petId}"
+    const val STATION = "station/{stationId}"
+    const val STATION_EDIT = "station_edit?stationId={stationId}"
+    const val STATION_FILL = "station_fill/{stationId}"
     const val REMINDER_EDIT = "reminder_edit?reminderId={reminderId}&epochDay={epochDay}&petId={petId}"
 
     fun pet(id: String) = "pet/$id"
+    fun station(id: String) = "station/$id"
+    fun stationEdit(id: String? = null) = if (id == null) "station_edit" else "station_edit?stationId=$id"
+    fun stationFill(id: String) = "station_fill/$id"
     fun petEdit(id: String? = null) = if (id == null) "pet_edit" else "pet_edit?petId=$id"
     fun meal(petId: String) = "meal/$petId"
     fun health(petId: String) = "health/$petId"
@@ -98,6 +107,8 @@ fun PetTrackerNavHost(vm: AppViewModel) {
                     onAddPet = { nav.navigate(Routes.petEdit()) },
                     onOpenPet = { nav.navigate(Routes.pet(it)) },
                     onOpenReminder = { nav.navigate(Routes.reminderEdit(id = it)) },
+                    onOpenStation = { nav.navigate(Routes.station(it)) },
+                    onAddStation = { nav.navigate(Routes.stationEdit()) },
                     onChooseMember = { nav.goToTab(Routes.FAMILY) },
                 )
             }
@@ -109,6 +120,40 @@ fun PetTrackerNavHost(vm: AppViewModel) {
                 )
             }
             composable(Routes.FAMILY) { FamilyScreen(vm) }
+            composable(
+                Routes.STATION,
+                arguments = listOf(navArgument("stationId") { type = NavType.StringType }),
+            ) { entry ->
+                val id = entry.arguments?.getString("stationId").orEmpty()
+                StationScreen(
+                    vm = vm,
+                    stationId = id,
+                    onBack = { nav.popBackStack() },
+                    onEdit = { nav.navigate(Routes.stationEdit(id)) },
+                    onFill = { nav.navigate(Routes.stationFill(id)) },
+                )
+            }
+            composable(
+                Routes.STATION_EDIT,
+                arguments = listOf(navArgument("stationId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }),
+            ) { entry ->
+                StationEditScreen(
+                    vm = vm,
+                    stationId = entry.arguments?.getString("stationId"),
+                    onDone = { nav.popBackStack() },
+                    onDeleted = { nav.popBackStack(Routes.HOME, inclusive = false) },
+                )
+            }
+            composable(
+                Routes.STATION_FILL,
+                arguments = listOf(navArgument("stationId") { type = NavType.StringType }),
+            ) { entry ->
+                StationFillScreen(vm, entry.arguments?.getString("stationId").orEmpty(), onDone = { nav.popBackStack() })
+            }
             composable(
                 Routes.PET,
                 arguments = listOf(navArgument("petId") { type = NavType.StringType }),
