@@ -1,5 +1,6 @@
 package com.knarrstudio.familypettracker.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
@@ -17,6 +18,8 @@ data class Pet(
     val photoPath: String? = null,
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis(),
+    /** Comes and goes (outdoor or feral), so arrivals and departures are tracked. */
+    @ColumnInfo(defaultValue = "0") val outdoor: Boolean = false,
 )
 
 /** A person in the household who feeds or looks after the pets. */
@@ -34,7 +37,23 @@ data class Food(
     val barcode: String? = null,
 )
 
-/** One meal. [quartersEaten] is 0 (none) to 4 (all of it). */
+enum class FoodType(val label: String) {
+    DRY("Dry"),
+    WET("Wet"),
+    TREAT("Treat");
+
+    companion object {
+        fun from(name: String): FoodType = entries.firstOrNull { it.name == name } ?: DRY
+    }
+}
+
+/** Marks a serving whose bowl hasn't been checked yet. */
+const val NOT_CHECKED = -1
+
+/**
+ * One serving of one food. [quartersEaten] is 0 (none) to 4 (all of it), or [NOT_CHECKED].
+ * Dry and wet food served together share a [feedingId] and a timestamp.
+ */
 @Entity(tableName = "meals", indices = [Index("petId"), Index("foodId")])
 data class Meal(
     @PrimaryKey val id: String = newId(),
@@ -46,6 +65,8 @@ data class Meal(
     val memberId: String? = null,
     val notes: String = "",
     val timestamp: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "DRY") val foodType: String = FoodType.DRY.name,
+    val feedingId: String? = null,
 )
 
 enum class HealthType(val label: String, val emoji: String) {
@@ -70,6 +91,24 @@ data class HealthEvent(
     val photoPath: String? = null,
     val memberId: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
+    /** How many times it happened, e.g. 2 pees found at once. */
+    @ColumnInfo(defaultValue = "1") val count: Int = 1,
+)
+
+/** An outdoor pet showing up ([arrived] = true) or leaving. */
+@Entity(tableName = "presence_events", indices = [Index("petId")])
+data class PresenceEvent(
+    @PrimaryKey val id: String = newId(),
+    val petId: String,
+    val arrived: Boolean,
+    val notes: String = "",
+    val memberId: String? = null,
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+data class PresenceWithMember(
+    @Embedded val event: PresenceEvent,
+    val memberName: String?,
 )
 
 enum class ReminderKind(val label: String, val emoji: String) {
@@ -128,9 +167,10 @@ data class FoodScore(
     val barcode: String?,
     val timesServed: Int,
     val timesLiked: Int,
-    val avgQuarters: Double,
+    /** Average of the servings whose bowl was checked; null if none were. */
+    val avgQuarters: Double?,
 ) {
     val likedRatio: Double get() = if (timesServed == 0) 0.0 else timesLiked.toDouble() / timesServed
     /** 0..1: thumbs-ups count a bit more than how much was eaten. */
-    val score: Double get() = likedRatio * 0.6 + (avgQuarters / 4.0) * 0.4
+    val score: Double get() = likedRatio * 0.6 + ((avgQuarters ?: 2.0) / 4.0) * 0.4
 }

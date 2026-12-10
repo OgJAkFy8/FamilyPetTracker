@@ -16,6 +16,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +48,7 @@ fun PetEditScreen(vm: AppViewModel, petId: String?, onDone: () -> Unit, onDelete
     var species by rememberSaveable { mutableStateOf("Cat") }
     var photoPath by rememberSaveable { mutableStateOf<String?>(null) }
     var notes by rememberSaveable { mutableStateOf("") }
+    var outdoor by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(petId) {
@@ -55,6 +60,7 @@ fun PetEditScreen(vm: AppViewModel, petId: String?, onDone: () -> Unit, onDelete
                 species = pet.species
                 photoPath = pet.photoPath
                 notes = pet.notes
+                outdoor = pet.outdoor
             }
             loaded = true
         }
@@ -88,6 +94,13 @@ fun PetEditScreen(vm: AppViewModel, petId: String?, onDone: () -> Unit, onDelete
             Labeled("Kind of animal") {
                 ChipChoice(speciesOptions, species, { it }) { species = it }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Comes and goes", style = MaterialTheme.typography.titleMedium)
+                    Text("For outdoor or feral pets: track arrivals and departures", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = outdoor, onCheckedChange = { outdoor = it })
+            }
             Labeled("Photo") {
                 PhotoField(photoPath, { photoPath = it }, label = "Take a photo")
             }
@@ -102,7 +115,7 @@ fun PetEditScreen(vm: AppViewModel, petId: String?, onDone: () -> Unit, onDelete
                 enabled = name.isNotBlank() && loaded,
                 onClick = {
                     val base = existing ?: Pet(name = name.trim(), species = species)
-                    vm.savePet(base.copy(name = name.trim(), species = species, photoPath = photoPath, notes = notes.trim()))
+                    vm.savePet(base.copy(name = name.trim(), species = species, photoPath = photoPath, notes = notes.trim(), outdoor = outdoor))
                     onDone()
                 },
                 modifier = Modifier.fillMaxWidth(),

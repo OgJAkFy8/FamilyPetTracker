@@ -46,6 +46,18 @@ android {
     buildFeatures {
         compose = true
     }
+    sourceSets {
+        // Lets the database upgrade test read the exported schemas.
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+    }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// The schema for the current version is written while compiling, so compile first.
+tasks.configureEach {
+    if (name == "mergeDebugAssets") dependsOn("kspDebugKotlin")
 }
 
 ksp {
@@ -73,4 +85,10 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("androidx.room:room-testing:2.6.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("androidx.test.ext:junit:1.2.1")
 }

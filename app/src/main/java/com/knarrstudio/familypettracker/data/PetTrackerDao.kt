@@ -35,8 +35,12 @@ abstract class PetTrackerDao {
     @Query("DELETE FROM reminders WHERE petId = :petId")
     abstract suspend fun deleteRemindersForPet(petId: String)
 
+    @Query("DELETE FROM presence_events WHERE petId = :petId")
+    abstract suspend fun deletePresenceForPet(petId: String)
+
     @Transaction
     open suspend fun deletePetCascade(pet: Pet) {
+        deletePresenceForPet(pet.id)
         deleteMealsForPet(pet.id)
         deleteHealthForPet(pet.id)
         deleteRemindersForPet(pet.id)
@@ -100,12 +104,40 @@ abstract class PetTrackerDao {
     )
     abstract fun observeLastMeals(): Flow<List<MealWithDetails>>
 
+    /** Every serving of the pet's most recent feeding (dry and wet share a timestamp). */
+    @Query(
+        """
+        SELECT meals.*, foods.name AS foodName, foods.brand AS foodBrand, members.name AS memberName
+        FROM meals
+        LEFT JOIN foods ON meals.foodId = foods.id
+        LEFT JOIN members ON meals.memberId = members.id
+        WHERE meals.petId = :petId
+          AND meals.timestamp = (SELECT MAX(m2.timestamp) FROM meals m2 WHERE m2.petId = :petId AND m2.timestamp <= :before)
+        """
+    )
+    abstract suspend fun lastFeeding(petId: String, before: Long): List<MealWithDetails>
+
+    @Query("UPDATE meals SET quartersEaten = :quarters, liked = :liked WHERE id = :id")
+    abstract suspend fun updateMealResult(id: String, quarters: Int, liked: Boolean)
+
+    @Query(
+        """
+        SELECT meals.*, foods.name AS foodName, foods.brand AS foodBrand, members.name AS memberName
+        FROM meals
+        LEFT JOIN foods ON meals.foodId = foods.id
+        LEFT JOIN members ON meals.memberId = members.id
+        WHERE meals.timestamp >= :since
+        ORDER BY meals.timestamp DESC
+        """
+    )
+    abstract fun observeMealsSince(since: Long): Flow<List<MealWithDetails>>
+
     @Query(
         """
         SELECT foods.id AS foodId, foods.name AS name, foods.brand AS brand, foods.barcode AS barcode,
                COUNT(meals.id) AS timesServed,
                SUM(CASE WHEN meals.liked THEN 1 ELSE 0 END) AS timesLiked,
-               AVG(meals.quartersEaten) AS avgQuarters
+               AVG(CASE WHEN meals.quartersEaten >= 0 THEN meals.quartersEaten END) AS avgQuarters
         FROM meals
         JOIN foods ON meals.foodId = foods.id
         WHERE meals.petId = :petId
@@ -131,6 +163,57 @@ abstract class PetTrackerDao {
         """
     )
     abstract fun observeHealthForPet(petId: String): Flow<List<HealthWithMember>>
+
+    @Query(
+        """
+        SELECT health_events.*, members.name AS memberName
+        FROM health_events
+        LEFT JOIN members ON health_events.memberId = members.id
+        WHERE health_events.timestamp >= :since
+        ORDER BY health_events.timestamp DESC
+        """
+    )
+    abstract fun observeHealthSince(since: Long): Flow<List<HealthWithMember>>
+
+    // Arrivals and departures
+    @Upsert
+    abstract suspend fun upsertPresence(event: PresenceEvent)
+
+    @Delete
+    abstract suspend fun deletePresence(event: PresenceEvent)
+
+    @Query(
+        """
+        SELECT presence_events.*, members.name AS memberName
+        FROM presence_events
+        LEFT JOIN members ON presence_events.memberId = members.id
+        WHERE presence_events.petId = :petId
+        ORDER BY presence_events.timestamp DESC
+        """
+    )
+    abstract fun observePresenceForPet(petId: String): Flow<List<PresenceWithMember>>
+
+    /** The latest arrival or departure of every pet. */
+    @Query(
+        """
+        SELECT presence_events.*, members.name AS memberName
+        FROM presence_events
+        LEFT JOIN members ON presence_events.memberId = members.id
+        WHERE presence_events.timestamp = (SELECT MAX(p2.timestamp) FROM presence_events p2 WHERE p2.petId = presence_events.petId)
+        """
+    )
+    abstract fun observeLastPresence(): Flow<List<PresenceWithMember>>
+
+    @Query(
+        """
+        SELECT presence_events.*, members.name AS memberName
+        FROM presence_events
+        LEFT JOIN members ON presence_events.memberId = members.id
+        WHERE presence_events.timestamp >= :since
+        ORDER BY presence_events.timestamp DESC
+        """
+    )
+    abstract fun observePresenceSince(since: Long): Flow<List<PresenceWithMember>>
 
     // Reminders
     @Query("SELECT * FROM reminders ORDER BY timeMillis")

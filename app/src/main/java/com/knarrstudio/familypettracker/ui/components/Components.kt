@@ -2,6 +2,9 @@
 
 package com.knarrstudio.familypettracker.ui.components
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -21,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +54,11 @@ import com.knarrstudio.familypettracker.data.Member
 import com.knarrstudio.familypettracker.data.Pet
 import com.knarrstudio.familypettracker.util.Photos
 import java.io.File
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @Composable
 fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
@@ -214,3 +223,59 @@ fun Labeled(label: String, content: @Composable () -> Unit) {
 
 @Composable
 fun RowSpacer() = Row { Spacer(Modifier.width(8.dp)) }
+
+/**
+ * Shows when something happened, "Now" by default, and lets you change the date and
+ * time to record something after the fact.
+ */
+@Composable
+fun DateTimeField(millis: Long?, onChange: (Long?) -> Unit) {
+    val context = LocalContext.current
+    val zone = ZoneId.systemDefault()
+    val current = Instant.ofEpochMilli(millis ?: System.currentTimeMillis()).atZone(zone).toLocalDateTime()
+    fun pickTime(dateTime: LocalDateTime) {
+        TimePickerDialog(
+            context,
+            { _, h, m -> onChange(dateTime.withHour(h).withMinute(m).withSecond(0).atZone(zone).toInstant().toEpochMilli()) },
+            dateTime.hour,
+            dateTime.minute,
+            DateFormat.is24HourFormat(context),
+        ).show()
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = {
+            DatePickerDialog(
+                context,
+                { _, y, mo, d -> pickTime(current.withYear(y).withMonth(mo + 1).withDayOfMonth(d)) },
+                current.year,
+                current.monthValue - 1,
+                current.dayOfMonth,
+            ).show()
+        }) {
+            Icon(Icons.Filled.Schedule, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (millis == null) "Now (tap to change)"
+                else current.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
+            )
+        }
+        if (millis != null) {
+            TextButton(onClick = { onChange(null) }) { Text("Use now") }
+        }
+    }
+}
+
+/** A minus / count / plus control. */
+@Composable
+fun Stepper(value: Int, onChange: (Int) -> Unit, max: Int = 20) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = { onChange((value - 1).coerceAtLeast(0)) }, enabled = value > 0) { Text("−") }
+        Text(
+            "$value",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.width(36.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        OutlinedButton(onClick = { onChange((value + 1).coerceAtMost(max)) }) { Text("+") }
+    }
+}

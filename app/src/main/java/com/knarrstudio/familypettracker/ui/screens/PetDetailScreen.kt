@@ -19,7 +19,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.NotificationAdd
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +58,16 @@ import com.knarrstudio.familypettracker.data.FoodScore
 import com.knarrstudio.familypettracker.data.HealthType
 import com.knarrstudio.familypettracker.data.HealthWithMember
 import com.knarrstudio.familypettracker.data.MealWithDetails
+import com.knarrstudio.familypettracker.data.Pet
+import com.knarrstudio.familypettracker.data.PresenceEvent
+import com.knarrstudio.familypettracker.data.PresenceWithMember
+import com.knarrstudio.familypettracker.data.ReminderKind
+import com.knarrstudio.familypettracker.reminders.ReminderScheduler
+import com.knarrstudio.familypettracker.ui.components.DateTimeField
+import com.knarrstudio.familypettracker.util.formatTime
+import com.knarrstudio.familypettracker.util.relativeTime
+import java.time.LocalDate
+import java.time.ZoneId
 import com.knarrstudio.familypettracker.ui.AppViewModel
 import com.knarrstudio.familypettracker.ui.components.BackTopBar
 import com.knarrstudio.familypettracker.ui.components.ConfirmDeleteDialog
@@ -76,6 +93,11 @@ private sealed interface TimelineItem {
         override val timestamp get() = h.event.timestamp
         override val key get() = "h-" + h.event.id
     }
+
+    data class PresenceItem(val p: PresenceWithMember) : TimelineItem {
+        override val timestamp get() = p.event.timestamp
+        override val key get() = "p-" + p.event.id
+    }
 }
 
 @Composable
@@ -86,18 +108,34 @@ fun PetDetailScreen(
     onEdit: () -> Unit,
     onFeed: () -> Unit,
     onHealth: () -> Unit,
+    onAddReminder: () -> Unit,
+    onOpenReminder: (String) -> Unit,
 ) {
     val pet by remember(petId) { vm.dao.observePet(petId) }.collectAsStateWithLifecycle(initialValue = null)
     val meals by remember(petId) { vm.dao.observeMealsForPet(petId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val health by remember(petId) { vm.dao.observeHealthForPet(petId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val scores by remember(petId) { vm.dao.observeFoodScores(petId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val presence by remember(petId) { vm.dao.observePresenceForPet(petId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val currentMemberId by vm.currentMemberId.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var toDelete by remember { mutableStateOf<TimelineItem?>(null) }
+    var presenceDialog by remember { mutableStateOf<Boolean?>(null) } // true = arrived
 
-    val timeline = remember(meals, health) {
-        (meals.map { TimelineItem.MealItem(it) } + health.map { TimelineItem.HealthItem(it) })
+    val timeline = remember(meals, health, presence) {
+        (meals.map { TimelineItem.MealItem(it) } +
+            health.map { TimelineItem.HealthItem(it) } +
+            presence.map { TimelineItem.PresenceItem(it) })
             .sortedByDescending { it.timestamp }
     }
+    val zone = ZoneId.systemDefault()
+    val startOfToday = LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
+    val now = System.currentTimeMillis()
+    val upcoming = reminders
+        .filter { it.petId == petId }
+        .mapNotNull { r -> ReminderScheduler.nextTrigger(r, now)?.let { r to it } }
+        .filter { it.second < now + 7 * 24 * 3600_000L }
+        .sortedBy { it.second }
 
     Scaffold(
         topBar = {
@@ -118,23 +156,70 @@ fun PetDetailScreen(
                         Spacer(Modifier.width(16.dp))
                         Column {
                             Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                            Text(p.species, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (p.notes.isNotBlank()) Text(p.notes, style = MaterialTheme.typography.bodySmall)
+                            Text(p.species + if (p.outdoor) " · comes and goes" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (p.outdoor) {
+                                val last = presence.firstOrNull()?.event
+                                Text(
+                                    when {
+                                        last == null -> "No arrivals logged yet"
+                                        last.arrived -> "🏠 Here since ${relativeTime(last.timestamp, now)}"
+                                        else -> "🌳 Away since ${relativeTime(last.timestamp, now)}"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     }
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onFeed, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.Restaurant, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Feed")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onFeed, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.Restaurant, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Feed")
+                        }
+                        Button(onClick = onHealth, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.MedicalServices, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Health log")
+                        }
                     }
-                    OutlinedButton(onClick = onHealth, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.MedicalServices, contentDescription = null)
+                    if (pet?.outdoor == true) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(onClick = { presenceDialog = true }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Arrived")
+                            }
+                            FilledTonalButton(onClick = { presenceDialog = false }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Left")
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = onAddReminder, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.NotificationAdd, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Health log")
+                        Text("Add med or appointment reminder")
+                    }
+                }
+            }
+            item { TodayCard(meals.filter { it.meal.timestamp >= startOfToday }, health.filter { it.event.timestamp >= startOfToday }, now) }
+            if (upcoming.isNotEmpty()) {
+                item { SectionLabel("Coming up") }
+                items(upcoming, key = { "r-" + it.first.id }) { (r, at) ->
+                    Card(Modifier.fillMaxWidth(), onClick = { onOpenReminder(r.id) }) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(ReminderKind.from(r.kind).emoji, style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(r.title, style = MaterialTheme.typography.titleSmall)
+                                Text(formatDateTime(at), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }
@@ -164,10 +249,68 @@ fun PetDetailScreen(
                 when (item) {
                     is TimelineItem.MealItem -> vm.deleteMeal(item.m.meal)
                     is TimelineItem.HealthItem -> vm.deleteHealth(item.h.event)
+                    is TimelineItem.PresenceItem -> vm.deletePresence(item.p.event)
                 }
             },
             onDismiss = { toDelete = null },
         )
+    }
+
+    val p = pet
+    val arrived = presenceDialog
+    if (p != null && arrived != null) {
+        PresenceDialog(
+            pet = p,
+            arrived = arrived,
+            onSave = { time, notes ->
+                vm.logPresence(PresenceEvent(petId = p.id, arrived = arrived, notes = notes, memberId = currentMemberId, timestamp = time))
+            },
+            onDismiss = { presenceDialog = null },
+        )
+    }
+}
+
+@Composable
+private fun PresenceDialog(pet: Pet, arrived: Boolean, onSave: (Long, String) -> Unit, onDismiss: () -> Unit) {
+    var whenMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var notes by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (arrived) "${pet.name} arrived" else "${pet.name} left") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DateTimeField(whenMillis) { whenMillis = it }
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(whenMillis ?: System.currentTimeMillis(), notes.trim())
+                onDismiss()
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun TodayCard(meals: List<MealWithDetails>, health: List<HealthWithMember>, now: Long) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionLabel("Today")
+            val feedings = meals.map { it.meal.timestamp }.distinct().size
+            val last = meals.maxByOrNull { it.meal.timestamp }
+            Text(
+                if (last == null) "🍽️ Not fed yet today"
+                else "🍽️ Fed $feedings time${if (feedings == 1) "" else "s"} · last ${relativeTime(last.meal.timestamp, now)}" +
+                    (last.memberName?.let { " by $it" } ?: ""),
+            )
+            val counts = health.groupBy { HealthType.from(it.event.type) }.mapValues { e -> e.value.sumOf { it.event.count } }
+            Text(
+                if (counts.isEmpty()) "No health notes today"
+                else counts.entries.sortedBy { it.key.ordinal }.joinToString("   ") { "${it.key.emoji} ${it.key.label} ×${it.value}" },
+            )
+        }
     }
 }
 
@@ -190,11 +333,18 @@ private fun TimelineRow(item: TimelineItem, onDelete: () -> Unit) {
         }
         is TimelineItem.HealthItem -> {
             val t = HealthType.from(item.h.event.type)
-            title = "${t.emoji} ${t.label}"
+            title = "${t.emoji} ${t.label}" + if (item.h.event.count > 1) " ×${item.h.event.count}" else ""
             detail = ""
             photo = item.h.event.photoPath
             notes = item.h.event.notes
             who = item.h.memberName
+        }
+        is TimelineItem.PresenceItem -> {
+            title = if (item.p.event.arrived) "🏠 Arrived" else "🌳 Left"
+            detail = ""
+            photo = null
+            notes = item.p.event.notes
+            who = item.p.memberName
         }
     }
     val by = who?.let { " · by $it" } ?: ""

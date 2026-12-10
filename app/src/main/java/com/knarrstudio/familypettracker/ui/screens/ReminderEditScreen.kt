@@ -56,7 +56,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun ReminderEditScreen(vm: AppViewModel, reminderId: String?, epochDay: Long?, onDone: () -> Unit) {
+fun ReminderEditScreen(vm: AppViewModel, reminderId: String?, epochDay: Long?, initialPetId: String? = null, onDone: () -> Unit) {
     val context = LocalContext.current
     val zone = remember { ZoneId.systemDefault() }
     val pets by vm.pets.collectAsStateWithLifecycle()
@@ -66,7 +66,7 @@ fun ReminderEditScreen(vm: AppViewModel, reminderId: String?, epochDay: Long?, o
     var existing by remember { mutableStateOf<Reminder?>(null) }
     var title by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(ReminderKind.MEDICATION) }
-    var petId by rememberSaveable { mutableStateOf<String?>(null) }
+    var petId by rememberSaveable { mutableStateOf(initialPetId) }
     var date by rememberSaveable { mutableStateOf(epochDay?.let { LocalDate.ofEpochDay(it) } ?: LocalDate.now()) }
     var time by rememberSaveable { mutableStateOf(LocalTime.of(8, 0)) }
     var repeat by rememberSaveable { mutableStateOf(Repeat.NONE) }

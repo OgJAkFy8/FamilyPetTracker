@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 fun quartersLabel(q: Int): String = when (q) {
+    -1 -> "?"
     0 -> "None"
     1 -> "¼"
     2 -> "½"
@@ -15,6 +16,7 @@ fun quartersLabel(q: Int): String = when (q) {
 }
 
 fun eatenLabel(q: Int): String = when (q) {
+    -1 -> "bowl not checked yet"
     0 -> "didn't eat"
     4 -> "ate it all"
     else -> "ate ${quartersLabel(q)}"

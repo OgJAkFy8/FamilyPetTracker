@@ -39,16 +39,17 @@ object Routes {
     const val PET_EDIT = "pet_edit?petId={petId}"
     const val MEAL = "meal/{petId}"
     const val HEALTH = "health/{petId}"
-    const val REMINDER_EDIT = "reminder_edit?reminderId={reminderId}&epochDay={epochDay}"
+    const val REMINDER_EDIT = "reminder_edit?reminderId={reminderId}&epochDay={epochDay}&petId={petId}"
 
     fun pet(id: String) = "pet/$id"
     fun petEdit(id: String? = null) = if (id == null) "pet_edit" else "pet_edit?petId=$id"
     fun meal(petId: String) = "meal/$petId"
     fun health(petId: String) = "health/$petId"
-    fun reminderEdit(id: String? = null, epochDay: Long? = null): String {
+    fun reminderEdit(id: String? = null, epochDay: Long? = null, petId: String? = null): String {
         val params = buildList {
             id?.let { add("reminderId=$it") }
             epochDay?.let { add("epochDay=$it") }
+            petId?.let { add("petId=$it") }
         }
         return if (params.isEmpty()) "reminder_edit" else "reminder_edit?" + params.joinToString("&")
     }
@@ -96,8 +97,7 @@ fun PetTrackerNavHost(vm: AppViewModel) {
                     vm = vm,
                     onAddPet = { nav.navigate(Routes.petEdit()) },
                     onOpenPet = { nav.navigate(Routes.pet(it)) },
-                    onFeed = { nav.navigate(Routes.meal(it)) },
-                    onHealth = { nav.navigate(Routes.health(it)) },
+                    onOpenReminder = { nav.navigate(Routes.reminderEdit(id = it)) },
                     onChooseMember = { nav.goToTab(Routes.FAMILY) },
                 )
             }
@@ -121,6 +121,8 @@ fun PetTrackerNavHost(vm: AppViewModel) {
                     onEdit = { nav.navigate(Routes.petEdit(petId)) },
                     onFeed = { nav.navigate(Routes.meal(petId)) },
                     onHealth = { nav.navigate(Routes.health(petId)) },
+                    onAddReminder = { nav.navigate(Routes.reminderEdit(petId = petId)) },
+                    onOpenReminder = { nav.navigate(Routes.reminderEdit(id = it)) },
                 )
             }
             composable(
@@ -162,6 +164,11 @@ fun PetTrackerNavHost(vm: AppViewModel) {
                         type = NavType.LongType
                         defaultValue = -1L
                     },
+                    navArgument("petId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                 ),
             ) { entry ->
                 val day = entry.arguments?.getLong("epochDay") ?: -1L
@@ -169,6 +176,7 @@ fun PetTrackerNavHost(vm: AppViewModel) {
                     vm = vm,
                     reminderId = entry.arguments?.getString("reminderId"),
                     epochDay = day.takeIf { it >= 0 },
+                    initialPetId = entry.arguments?.getString("petId"),
                     onDone = { nav.popBackStack() },
                 )
             }

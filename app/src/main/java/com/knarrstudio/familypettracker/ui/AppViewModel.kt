@@ -10,6 +10,9 @@ import com.knarrstudio.familypettracker.data.HealthEvent
 import com.knarrstudio.familypettracker.data.Meal
 import com.knarrstudio.familypettracker.data.Member
 import com.knarrstudio.familypettracker.data.Pet
+import com.knarrstudio.familypettracker.data.PresenceEvent
+import com.knarrstudio.familypettracker.data.FoodType
+import com.knarrstudio.familypettracker.data.newId
 import com.knarrstudio.familypettracker.data.Reminder
 import com.knarrstudio.familypettracker.reminders.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +35,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val foods = dao.observeFoods().state()
     val reminders = dao.observeReminders().state()
     val lastMeals = dao.observeLastMeals().state()
+    val lastPresence = dao.observeLastPresence().state()
     val currentMemberId: StateFlow<String?> = prefs.currentMemberId
 
     fun setCurrentMember(id: String?) = prefs.setCurrentMember(id)
@@ -59,39 +63,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Food and meals
     suspend fun findFoodByBarcode(code: String): Food? = dao.foodByBarcode(code)
 
-    fun logMeal(
+    /** One food served in a feeding. */
+    data class Serving(
+        val type: FoodType,
+        val selectedFoodId: String?,
+        val foodName: String,
+        val brand: String,
+        val barcode: String?,
+        val quarters: Int,
+        val liked: Boolean,
+        val photoPath: String?,
+    )
+
+    /**
+     * Saves how much of the last meal was eaten ([lastMealResults]: meal id to quarters and liked)
+     * and the servings put down now, all at [timestamp].
+     */
+    fun logFeeding(
         petId: String,
-        selectedFoodId: String?,
-        foodName: String,
-        brand: String,
-        barcode: String?,
-        quarters: Int,
-        liked: Boolean,
-        photoPath: String?,
+        lastMealResults: Map<String, Pair<Int, Boolean>>,
+        servings: List<Serving>,
         memberId: String?,
         notes: String,
+        timestamp: Long,
     ) = viewModelScope.launch {
-        val foodId = if (selectedFoodId != null) {
+        lastMealResults.forEach { (id, r) -> dao.updateMealResult(id, r.first, r.second) }
+        val feedingId = newId()
+        servings.forEach { s ->
+            val foodId = resolveFood(s.selectedFoodId, s.foodName, s.brand, s.barcode)
+            dao.upsertMeal(
+                Meal(
+                    petId = petId,
+                    foodId = foodId,
+                    quartersEaten = s.quarters,
+                    liked = s.liked,
+                    photoPath = s.photoPath,
+                    memberId = memberId,
+                    notes = notes,
+                    timestamp = timestamp,
+                    foodType = s.type.name,
+                    feedingId = feedingId,
+                )
+            )
+        }
+    }
+
+    private suspend fun resolveFood(selectedFoodId: String?, name: String, brand: String, barcode: String?): String {
+        if (selectedFoodId != null) {
             val existing = dao.foodById(selectedFoodId)
             if (existing != null && existing.barcode == null && barcode != null) {
                 dao.upsertFood(existing.copy(barcode = barcode))
             }
-            selectedFoodId
-        } else {
-            val match = barcode?.let { dao.foodByBarcode(it) } ?: dao.foodByName(foodName, brand)
-            match?.id ?: Food(name = foodName, brand = brand, barcode = barcode).also { dao.upsertFood(it) }.id
+            return selectedFoodId
         }
-        dao.upsertMeal(
-            Meal(
-                petId = petId,
-                foodId = foodId,
-                quartersEaten = quarters,
-                liked = liked,
-                photoPath = photoPath,
-                memberId = memberId,
-                notes = notes,
-            )
-        )
+        val match = barcode?.let { dao.foodByBarcode(it) } ?: dao.foodByName(name, brand)
+        return match?.id ?: Food(name = name, brand = brand, barcode = barcode).also { dao.upsertFood(it) }.id
     }
 
     fun deleteMeal(meal: Meal) = viewModelScope.launch {
@@ -106,6 +132,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         dao.deleteHealth(event)
         event.photoPath?.let { File(it).delete() }
     }
+
+    fun logHealthEvents(events: List<HealthEvent>) = viewModelScope.launch {
+        events.forEach { dao.upsertHealth(it) }
+    }
+
+    // Arrivals and departures
+    fun logPresence(event: PresenceEvent) = viewModelScope.launch { dao.upsertPresence(event) }
+
+    fun deletePresence(event: PresenceEvent) = viewModelScope.launch { dao.deletePresence(event) }
 
     // Reminders
     fun saveReminder(reminder: Reminder) = viewModelScope.launch {
