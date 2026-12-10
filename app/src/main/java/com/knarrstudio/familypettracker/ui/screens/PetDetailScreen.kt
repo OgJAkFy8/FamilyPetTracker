@@ -211,7 +211,7 @@ fun PetDetailScreen(
             if (upcoming.isNotEmpty()) {
                 item { SectionLabel("Coming up") }
                 items(upcoming, key = { "r-" + it.first.id }) { (r, at) ->
-                    Card(Modifier.fillMaxWidth(), onClick = { onOpenReminder(r.id) }) {
+                    Card(onClick = { onOpenReminder(r.id) }, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(ReminderKind.from(r.kind).emoji, style = MaterialTheme.typography.titleLarge)
                             Spacer(Modifier.width(12.dp))
@@ -415,7 +415,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.favorites(scores: Lis
                 LinearProgressIndicator(progress = { f.score.toFloat() }, modifier = Modifier.fillMaxWidth())
                 Text(
                     "👍 ${f.timesLiked} of ${f.timesServed} meals (${(f.likedRatio * 100).roundToInt()}%) · " +
-                        "usually eats ${quartersLabel(f.avgQuarters.roundToInt())}",
+                        (f.avgQuarters?.let { "usually eats ${quartersLabel(it.roundToInt())}" } ?: "bowl not checked yet"),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
