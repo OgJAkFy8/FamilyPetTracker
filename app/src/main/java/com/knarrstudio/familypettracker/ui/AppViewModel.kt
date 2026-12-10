@@ -257,6 +257,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ReminderScheduler.schedule(context, reminder)
     }
 
+    /** Marks the occurrence at [at] done, or not done again. */
+    fun setReminderDone(reminder: Reminder, at: Long, done: Boolean) = viewModelScope.launch {
+        val doneThrough = if (done) maxOf(reminder.doneThrough, at) else minOf(reminder.doneThrough, at - 1)
+        put(reminder.copy(doneThrough = doneThrough))
+    }
+
     fun deleteReminder(reminder: Reminder) = viewModelScope.launch {
         ReminderScheduler.cancel(context, reminder.id)
         if (sync.isSyncing) sync.delete(Collections.REMINDERS, reminder.id) else dao.deleteReminder(reminder)

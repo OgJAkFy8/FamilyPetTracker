@@ -101,13 +101,31 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate4To5_keepsReminders() {
+        helper.createDatabase(DB, 4).apply {
+            execSQL(
+                "INSERT INTO reminders (id, petId, title, kind, timeMillis, repeat, assignedMemberId, notes, active) " +
+                    "VALUES ('r1', NULL, 'Vet visit', 'APPOINTMENT', 1000, 'NONE', NULL, '', 1)"
+            )
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(DB, 5, true, AppDatabase.MIGRATION_4_5)
+        db.query("SELECT title, doneThrough FROM reminders").use {
+            it.moveToFirst()
+            assertEquals("Vet visit", it.getString(0))
+            assertEquals(0L, it.getLong(1))
+        }
+    }
+
+    @Test
     fun migrate1To4_allSteps() {
         helper.createDatabase(DB, 1).apply {
             execSQL("INSERT INTO pets (id, name, species, photoPath, notes, createdAt) VALUES ('p1', 'Frankie', 'Cat', NULL, '', 0)")
             close()
         }
         helper.runMigrationsAndValidate(
-            DB, 4, true, AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4,
+            DB, 5, true, AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4,
+            AppDatabase.MIGRATION_4_5,
         )
     }
 

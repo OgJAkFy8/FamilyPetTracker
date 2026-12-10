@@ -75,6 +75,7 @@ fun CalendarScreen(vm: com.knarrstudio.familypettracker.ui.AppViewModel, onAdd: 
     var month by rememberSaveable { mutableStateOf(YearMonth.now()) }
     var selected by rememberSaveable { mutableStateOf(LocalDate.now()) }
     val zone = remember { ZoneId.systemDefault() }
+    val now = System.currentTimeMillis()
 
     val context = LocalContext.current
     fun notificationsAllowed() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -115,11 +116,16 @@ fun CalendarScreen(vm: com.knarrstudio.familypettracker.ui.AppViewModel, onAdd: 
                     }
                 }
             }
+            item { Legend() }
             item {
                 MonthGrid(
                     month = month,
                     selected = selected,
-                    hasReminders = { date -> active.any { ReminderScheduler.occursOn(it, date, zone) } },
+                    dotColor = { date ->
+                        val statuses = active.filter { ReminderScheduler.occursOn(it, date, zone) }
+                            .map { ReminderScheduler.status(it, date, now, zone) }
+                        statusDotColor(statuses)
+                    },
                     onPrev = { month = month.minusMonths(1) },
                     onNext = { month = month.plusMonths(1) },
                     onSelect = { selected = it },
@@ -138,6 +144,8 @@ fun CalendarScreen(vm: com.knarrstudio.familypettracker.ui.AppViewModel, onAdd: 
             items(dayReminders, key = { it.id }) { r ->
                 ReminderRow(
                     r,
+                    status = ReminderScheduler.status(r, selected, now, zone),
+                    onDone = { done -> vm.setReminderDone(r, ReminderScheduler.occurrenceOn(r, selected, zone), done) },
                     petName = pets.firstOrNull { it.id == r.petId }?.name,
                     memberName = members.firstOrNull { it.id == r.assignedMemberId }?.name,
                     onClick = { onEdit(r.id) },
@@ -146,7 +154,13 @@ fun CalendarScreen(vm: com.knarrstudio.familypettracker.ui.AppViewModel, onAdd: 
             if (paused.isNotEmpty()) {
                 item { Text("Turned off", style = MaterialTheme.typography.titleSmall) }
                 items(paused, key = { "p-" + it.id }) { r ->
-                    ReminderRow(r, pets.firstOrNull { it.id == r.petId }?.name, members.firstOrNull { it.id == r.assignedMemberId }?.name) { onEdit(r.id) }
+                    ReminderRow(
+                        r,
+                        status = null,
+                        onDone = {},
+                        petName = pets.firstOrNull { it.id == r.petId }?.name,
+                        memberName = members.firstOrNull { it.id == r.assignedMemberId }?.name,
+                    ) { onEdit(r.id) }
                 }
             }
             item { Spacer(Modifier.height(72.dp)) }
@@ -158,7 +172,7 @@ fun CalendarScreen(vm: com.knarrstudio.familypettracker.ui.AppViewModel, onAdd: 
 private fun MonthGrid(
     month: YearMonth,
     selected: LocalDate,
-    hasReminders: (LocalDate) -> Boolean,
+    dotColor: (LocalDate) -> Color?,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onSelect: (LocalDate) -> Unit,
@@ -210,14 +224,15 @@ private fun MonthGrid(
                                 "$day",
                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             )
-                            if (hasReminders(date)) {
+                            val dot = dotColor(date)
+                            if (dot != null) {
                                 Box(
                                     Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(bottom = 4.dp)
-                                        .size(5.dp)
+                                        .padding(bottom = 3.dp)
+                                        .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.secondary)
+                                        .background(dot)
                                 )
                             }
                         }
@@ -231,7 +246,14 @@ private fun MonthGrid(
 }
 
 @Composable
-private fun ReminderRow(r: Reminder, petName: String?, memberName: String?, onClick: () -> Unit) {
+private fun ReminderRow(
+    r: Reminder,
+    status: ReminderScheduler.Status?,
+    onDone: (Boolean) -> Unit,
+    petName: String?,
+    memberName: String?,
+    onClick: () -> Unit,
+) {
     val kind = ReminderKind.from(r.kind)
     val details = listOfNotNull(
         formatTime(r.timeMillis),
@@ -242,10 +264,60 @@ private fun ReminderRow(r: Reminder, petName: String?, memberName: String?, onCl
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(kind.emoji, style = MaterialTheme.typography.headlineSmall)
-            Column(Modifier.padding(start = 12.dp)) {
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text(r.title, style = MaterialTheme.typography.titleMedium)
                 Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when (status) {
+                    ReminderScheduler.Status.MISSED -> Text("Missed", color = MissedColor, style = MaterialTheme.typography.labelLarge)
+                    ReminderScheduler.Status.DONE -> Text("✓ Done", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                    else -> Unit
+                }
+            }
+            when (status) {
+                ReminderScheduler.Status.MISSED, ReminderScheduler.Status.TODAY, ReminderScheduler.Status.PAST ->
+                    androidx.compose.material3.FilledTonalButton(onClick = { onDone(true) }) { Text("Done") }
+                ReminderScheduler.Status.DONE ->
+                    androidx.compose.material3.TextButton(onClick = { onDone(false) }) { Text("Undo") }
+                else -> Unit
             }
         }
+    }
+}
+
+private val MissedColor = Color(0xFFD32F2F)
+private val TodayColor = Color(0xFF1E88E5)
+private val TomorrowColor = Color(0xFFFB8C00)
+
+/** Red if anything was missed, then blue for today, orange for tomorrow, grey otherwise. */
+@Composable
+private fun statusDotColor(statuses: List<ReminderScheduler.Status>): Color? = when {
+    statuses.isEmpty() -> null
+    ReminderScheduler.Status.MISSED in statuses -> MissedColor
+    ReminderScheduler.Status.TODAY in statuses -> TodayColor
+    ReminderScheduler.Status.TOMORROW in statuses -> TomorrowColor
+    else -> MaterialTheme.colorScheme.outline
+}
+
+@Composable
+private fun Legend() {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(MissedColor to "Missed", TodayColor to "Today", TomorrowColor to "Tomorrow").forEach { (c, label) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(c))
+                Text(" $label", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+/** The dot for the Calendar tab: red if a reminder was missed, blue if one is still due today. */
+fun calendarBadgeColor(reminders: List<Reminder>, now: Long = System.currentTimeMillis()): Color? {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val active = reminders.filter { it.active }
+    return when {
+        active.any { ReminderScheduler.hasMissed(it, now, zone) } -> MissedColor
+        active.any { ReminderScheduler.occursOn(it, today, zone) && ReminderScheduler.status(it, today, now, zone) == ReminderScheduler.Status.TODAY } -> TodayColor
+        else -> null
     }
 }

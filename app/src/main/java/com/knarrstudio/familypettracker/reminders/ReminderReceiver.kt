@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(ReminderScheduler.EXTRA_ID) ?: return
+        val at = intent.getLongExtra(ReminderScheduler.EXTRA_AT, System.currentTimeMillis())
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -48,6 +49,19 @@ class ReminderReceiver : BroadcastReceiver() {
                     .setStyle(NotificationCompat.BigTextStyle().bigText(details.ifBlank { kind.label }))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setContentIntent(open)
+                    .addAction(
+                        0,
+                        "Done",
+                        PendingIntent.getBroadcast(
+                            context,
+                            id.hashCode(),
+                            Intent(context, ReminderDoneReceiver::class.java)
+                                .setAction(ReminderScheduler.ACTION_DONE + "." + id)
+                                .putExtra(ReminderScheduler.EXTRA_ID, id)
+                                .putExtra(ReminderScheduler.EXTRA_AT, at),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        ),
+                    )
                     .setAutoCancel(true)
                     .build()
 

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.knarrstudio.familypettracker.ui
 
 import androidx.compose.foundation.layout.padding
@@ -5,7 +7,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.knarrstudio.familypettracker.ui.screens.calendarBadgeColor
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -83,6 +90,8 @@ fun PetTrackerNavHost(vm: AppViewModel) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
+    val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val calendarDot = calendarBadgeColor(reminders)
 
     Scaffold(
         bottomBar = {
@@ -92,7 +101,15 @@ fun PetTrackerNavHost(vm: AppViewModel) {
                         NavigationBarItem(
                             selected = route == tab.route,
                             onClick = { nav.goToTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = null) },
+                            icon = {
+                                if (tab.route == Routes.CALENDAR && calendarDot != null) {
+                                    BadgedBox(badge = { Badge(containerColor = calendarDot) }) {
+                                        Icon(tab.icon, contentDescription = null)
+                                    }
+                                } else {
+                                    Icon(tab.icon, contentDescription = null)
+                                }
+                            },
                             label = { Text(tab.label) },
                         )
                     }

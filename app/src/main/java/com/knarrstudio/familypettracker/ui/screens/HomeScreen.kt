@@ -152,31 +152,6 @@ fun HomeScreen(
                 }
             }
 
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SectionLabel("Today's reminders")
-                        if (todaysReminders.isEmpty()) {
-                            Text("Nothing scheduled today.")
-                        }
-                        todaysReminders.forEach { r ->
-                            val at = java.time.Instant.ofEpochMilli(r.timeMillis).atZone(zone).toLocalTime()
-                            val atToday = today.atTime(at).atZone(zone).toInstant().toEpochMilli()
-                            val who = members.firstOrNull { it.id == r.assignedMemberId }?.name
-                            val pet = r.petId?.let { petNames[it] }
-                            TextButton(onClick = { onOpenReminder(r.id) }, contentPadding = PaddingValues(0.dp)) {
-                                Text(
-                                    "${if (atToday < now) "✓" else "•"} ${formatTime(atToday)}  ${ReminderKind.from(r.kind).emoji} ${r.title}" +
-                                        listOfNotNull(pet, who?.let { "for $it" }).joinToString(prefix = " · ", separator = " · ").takeIf { pet != null || who != null }.orEmpty(),
-                                    color = if (atToday < now) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             item { SectionLabel("Pets") }
             items(pets, key = { it.id }) { pet ->
                 PetStatusCard(

@@ -124,7 +124,7 @@ fun DocumentSnapshot.toPresence(): PresenceEvent? {
 
 fun Reminder.toMap(): Map<String, Any?> = mapOf(
     "petId" to petId, "title" to title, "kind" to kind, "timeMillis" to timeMillis, "repeat" to repeat,
-    "assignedMemberId" to assignedMemberId, "notes" to notes, "active" to active,
+    "assignedMemberId" to assignedMemberId, "notes" to notes, "active" to active, "doneThrough" to doneThrough,
 )
 
 fun DocumentSnapshot.toReminder(): Reminder? {
@@ -138,6 +138,7 @@ fun DocumentSnapshot.toReminder(): Reminder? {
     assignedMemberId = getString("assignedMemberId"),
     notes = getString("notes") ?: "",
     active = bool("active") ?: true,
+    doneThrough = long("doneThrough") ?: 0L,
     )
 }
 

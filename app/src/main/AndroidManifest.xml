@@ -31,6 +31,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".reminders.ReminderDoneReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".reminders.BootReceiver"
             android:exported="true">
             <intent-filter>

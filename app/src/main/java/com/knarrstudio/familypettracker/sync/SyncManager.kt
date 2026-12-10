@@ -205,6 +205,11 @@ class SyncManager(private val context: Context, private val prefs: Prefs) {
 
     // Writing
 
+    /** Saves a reminder to the household, or to this phone when not sharing. */
+    suspend fun saveReminder(r: com.knarrstudio.familypettracker.data.Reminder) {
+        if (isSyncing) set(Collections.REMINDERS, r.id, r.toMap()) else dao.upsertReminder(r)
+    }
+
     fun set(collection: String, id: String, data: Map<String, Any?>) {
         val hid = householdId.value ?: return
         col(hid, collection).document(id).set(data)

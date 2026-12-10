@@ -145,6 +145,8 @@ data class Reminder(
     val assignedMemberId: String? = null,
     val notes: String = "",
     val active: Boolean = true,
+    /** Every occurrence up to this time has been marked done. */
+    @ColumnInfo(defaultValue = "0") val doneThrough: Long = 0L,
 )
 
 data class MealWithDetails(

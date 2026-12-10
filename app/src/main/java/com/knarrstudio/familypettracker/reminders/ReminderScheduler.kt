@@ -18,6 +18,43 @@ import java.time.temporal.ChronoUnit
 object ReminderScheduler {
     const val CHANNEL_ID = "reminders"
     const val EXTRA_ID = "reminder_id"
+    const val EXTRA_AT = "occurrence_at"
+    const val ACTION_DONE = "com.knarrstudio.familypettracker.REMINDER_DONE"
+
+    /** How far back an undone reminder still counts as missed. */
+    private const val MISSED_WINDOW_MS = 7L * 24 * 3600_000
+
+    enum class Status { DONE, MISSED, TODAY, TOMORROW, LATER, PAST }
+
+    /** When the reminder happens on [date]. */
+    fun occurrenceOn(r: Reminder, date: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long {
+        val time = Instant.ofEpochMilli(r.timeMillis).atZone(zone).toLocalTime()
+        return date.atTime(time).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /** The state of the reminder's occurrence on [date] (which must be a day it occurs). */
+    fun status(r: Reminder, date: LocalDate, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Status {
+        val at = occurrenceOn(r, date, zone)
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return when {
+            at <= r.doneThrough -> Status.DONE
+            at < now && at >= now - MISSED_WINDOW_MS -> Status.MISSED
+            at < now -> Status.PAST
+            date == today -> Status.TODAY
+            date == today.plusDays(1) -> Status.TOMORROW
+            else -> Status.LATER
+        }
+    }
+
+    /** True if the reminder has an occurrence in the last week that wasn't marked done. */
+    fun hasMissed(r: Reminder, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
+        if (!r.active) return false
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return (0L..7L).any { back ->
+            val d = today.minusDays(back)
+            occursOn(r, d, zone) && status(r, d, now, zone) == Status.MISSED
+        }
+    }
 
     fun createChannel(context: Context) {
         val channel = NotificationChannel(
@@ -70,7 +107,7 @@ object ReminderScheduler {
             return
         }
         val am = context.getSystemService(AlarmManager::class.java)
-        val pi = pendingIntent(context, r.id)
+        val pi = pendingIntent(context, r.id, next)
         val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
         if (canExact) {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
@@ -80,17 +117,18 @@ object ReminderScheduler {
     }
 
     fun cancel(context: Context, id: String) {
-        context.getSystemService(AlarmManager::class.java).cancel(pendingIntent(context, id))
+        context.getSystemService(AlarmManager::class.java).cancel(pendingIntent(context, id, 0L))
     }
 
     suspend fun rescheduleAll(context: Context) {
         AppDatabase.get(context).dao().allReminders().forEach { schedule(context, it) }
     }
 
-    private fun pendingIntent(context: Context, id: String): PendingIntent {
+    private fun pendingIntent(context: Context, id: String, at: Long): PendingIntent {
         val intent = Intent(context, ReminderReceiver::class.java)
             .setAction("com.knarrstudio.familypettracker.REMINDER.$id")
             .putExtra(EXTRA_ID, id)
+            .putExtra(EXTRA_AT, at)
         return PendingIntent.getBroadcast(
             context,
             id.hashCode(),
