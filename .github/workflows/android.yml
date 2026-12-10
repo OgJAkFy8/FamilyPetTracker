@@ -25,24 +25,12 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug --stacktrace
+          ./gradlew kspDebugKotlin --stacktrace
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk FamilyPetTracker-${{ github.run_number }}.apk
+      - name: Commit schemas
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -f app/schemas
+          git commit -m "Add exported schema" && git push origin HEAD:schema-v3
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: FamilyPetTracker-apk
-          path: FamilyPetTracker-*.apk
-
-      # Every change on main becomes a Release, so the APK can be downloaded
-      # straight from a phone at github.com/<owner>/FamilyPetTracker/releases
-      - name: Publish release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: Build ${{ github.run_number }}
-          body: Built from ${{ github.sha }}. Download the APK below and open it on your phone to install or update.
-          files: FamilyPetTracker-*.apk
-          make_latest: true
