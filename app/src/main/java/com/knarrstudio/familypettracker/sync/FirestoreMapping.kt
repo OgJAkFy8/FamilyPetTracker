@@ -29,7 +29,8 @@ fun Pet.toMap(): Map<String, Any?> = mapOf(
     "createdAt" to createdAt, "outdoor" to outdoor,
 )
 
-fun DocumentSnapshot.toPet(): Pet? = Pet(
+fun DocumentSnapshot.toPet(): Pet? {
+    return Pet(
     id = id,
     name = getString("name") ?: return null,
     species = getString("species") ?: "Other",
@@ -37,20 +38,26 @@ fun DocumentSnapshot.toPet(): Pet? = Pet(
     notes = getString("notes") ?: "",
     createdAt = long("createdAt") ?: 0L,
     outdoor = bool("outdoor") ?: false,
-)
+    )
+}
 
 fun Member.toMap(): Map<String, Any?> = mapOf("name" to name)
 
-fun DocumentSnapshot.toMember(): Member? = Member(id = id, name = getString("name") ?: return null)
+fun DocumentSnapshot.toMember(): Member? {
+    val name = getString("name") ?: return null
+    return Member(id = id, name = name)
+}
 
 fun Food.toMap(): Map<String, Any?> = mapOf("name" to name, "brand" to brand, "barcode" to barcode)
 
-fun DocumentSnapshot.toFood(): Food? = Food(
+fun DocumentSnapshot.toFood(): Food? {
+    return Food(
     id = id,
     name = getString("name") ?: return null,
     brand = getString("brand") ?: "",
     barcode = getString("barcode"),
-)
+    )
+}
 
 fun Meal.toMap(): Map<String, Any?> = mapOf(
     "petId" to petId, "foodId" to foodId, "quartersEaten" to quartersEaten, "liked" to liked,
@@ -58,7 +65,8 @@ fun Meal.toMap(): Map<String, Any?> = mapOf(
     "foodType" to foodType, "feedingId" to feedingId,
 )
 
-fun DocumentSnapshot.toMeal(): Meal? = Meal(
+fun DocumentSnapshot.toMeal(): Meal? {
+    return Meal(
     id = id,
     petId = getString("petId") ?: return null,
     foodId = getString("foodId"),
@@ -70,14 +78,16 @@ fun DocumentSnapshot.toMeal(): Meal? = Meal(
     timestamp = long("timestamp") ?: 0L,
     foodType = getString("foodType") ?: "DRY",
     feedingId = getString("feedingId"),
-)
+    )
+}
 
 fun HealthEvent.toMap(): Map<String, Any?> = mapOf(
     "petId" to petId, "type" to type, "notes" to notes, "photoPath" to photoPath,
     "memberId" to memberId, "timestamp" to timestamp, "count" to count,
 )
 
-fun DocumentSnapshot.toHealth(): HealthEvent? = HealthEvent(
+fun DocumentSnapshot.toHealth(): HealthEvent? {
+    return HealthEvent(
     id = id,
     petId = getString("petId") ?: return null,
     type = getString("type") ?: "OTHER",
@@ -86,27 +96,31 @@ fun DocumentSnapshot.toHealth(): HealthEvent? = HealthEvent(
     memberId = getString("memberId"),
     timestamp = long("timestamp") ?: 0L,
     count = int("count") ?: 1,
-)
+    )
+}
 
 fun PresenceEvent.toMap(): Map<String, Any?> = mapOf(
     "petId" to petId, "arrived" to arrived, "notes" to notes, "memberId" to memberId, "timestamp" to timestamp,
 )
 
-fun DocumentSnapshot.toPresence(): PresenceEvent? = PresenceEvent(
+fun DocumentSnapshot.toPresence(): PresenceEvent? {
+    return PresenceEvent(
     id = id,
     petId = getString("petId") ?: return null,
     arrived = bool("arrived") ?: true,
     notes = getString("notes") ?: "",
     memberId = getString("memberId"),
     timestamp = long("timestamp") ?: 0L,
-)
+    )
+}
 
 fun Reminder.toMap(): Map<String, Any?> = mapOf(
     "petId" to petId, "title" to title, "kind" to kind, "timeMillis" to timeMillis, "repeat" to repeat,
     "assignedMemberId" to assignedMemberId, "notes" to notes, "active" to active,
 )
 
-fun DocumentSnapshot.toReminder(): Reminder? = Reminder(
+fun DocumentSnapshot.toReminder(): Reminder? {
+    return Reminder(
     id = id,
     petId = getString("petId"),
     title = getString("title") ?: return null,
@@ -116,4 +130,5 @@ fun DocumentSnapshot.toReminder(): Reminder? = Reminder(
     assignedMemberId = getString("assignedMemberId"),
     notes = getString("notes") ?: "",
     active = bool("active") ?: true,
-)
+    )
+}
